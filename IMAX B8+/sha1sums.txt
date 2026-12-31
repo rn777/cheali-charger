@@ -1,3 +1,3 @@
-764d6c6f6353d692a1a8ba05a17286678f414a7c  cheali-charger-HobbyKing-ECO8-150W-7A-8S_2.02-e10.3.12-20261231_atmega32.hex
-da865e7d5e9b86112c2a6b3c0da7b9ad0742fb50  cheali-charger-HobbyKing-ECO8-150W-7A-8S_2.02-e10.3.12-20261231_atmega32.bin
+52002c087f06ffe101a6b49d920d6619b0a85ce2  cheali-charger-HobbyKing-ECO8-150W-7A-8S_2.02-e10.3.12-20261231_atmega32.hex
+2516e3f9f7cc5c76ec8dc1d31f62beef17e4ba58  cheali-charger-HobbyKing-ECO8-150W-7A-8S_2.02-e10.3.12-20261231_atmega32.bin
 5a75d30465df10d40ba5ad445d20de8c8948c684  cheali-charger-HobbyKing-ECO8-150W-7A-8S_2.02-e10.3.12-20261231_atmega32.eep
