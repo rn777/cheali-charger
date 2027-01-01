@@ -22,6 +22,7 @@
 #include "Program.h"
 #include "Utils.h"
 #include "AnalogInputs.h"
+#include "memory.h"
 #include "atomic.h"
 
 /*
@@ -174,11 +175,11 @@ namespace PowerSupplyStrategy {
     Strategy::statusType doStrategy()
     {
         if(i_overCurrent_) {
-            Program::stopReason = string_outputCurrentToHigh;
+            Program::stopReason = Monitor::string_outputCurrentToHigh;
             return Strategy::ERROR;
         }
         if(i_overVoltage_) {
-            Program::stopReason = string_batteryDisconnected;
+            Program::stopReason = Monitor::string_batteryDisconnected;
             return Strategy::ERROR;
         }
         updateSetpoints();
