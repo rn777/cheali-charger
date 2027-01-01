@@ -74,6 +74,7 @@ namespace PowerSupplyStrategy {
     volatile int32_t i_integral_ = 0;
     volatile int32_t i_mv_ = 0;             // current PWM value (for slew rate limit)
     volatile uint8_t i_overCurrentCnt_ = 0;
+    volatile bool i_outputOn_ = false;      // charger output pin state
 
     uint16_t lastEndV_ = 0;
     uint16_t lastMaxI_ = 0;
@@ -126,6 +127,8 @@ namespace PowerSupplyStrategy {
         }
         SMPS::powerOn();
         SMPS::setValueRaw(0);
+        hardware::setChargerOutput(false);
+        i_outputOn_ = false;
         updateSetpoints();
         i_active_ = true;
     }
@@ -175,6 +178,25 @@ namespace PowerSupplyStrategy {
         int32_t prev = i_mv_;
         if(mv > prev + PS_MAX_PWM_STEP) {
             mv = prev + PS_MAX_PWM_STEP;
+        }
+
+        if(mv <= 0) {
+            // zero current setpoint does not stop the SMPS hardware completely
+            // (it has a small residual output), so disable the output switch
+            i_mv_ = 0;
+            i_integral_ = i;
+            SMPS::setValueRaw(0);
+            if(i_outputOn_) {
+                hardware::setChargerOutput(false);
+                i_outputOn_ = false;
+            }
+            return;
+        }
+
+        if(!i_outputOn_) {
+            SMPS::setValueRaw((uint16_t)mv);
+            hardware::setChargerOutput(true);
+            i_outputOn_ = true;
         }
 
         i_integral_ = i;
