@@ -56,8 +56,8 @@
 #define PS_OVER_CURRENT_COUNT   8
 // max PWM value change per ADC update (soft-start / slew rate limit)
 #define PS_MAX_PWM_STEP         512
-// no-load protection: disable the output switch when the PI already asks for zero current
-// and Vout >= Vset + margin; enable back when Vout <= Vset
+// no-load protection: latch the output off when the PI already asks for zero current
+// and Vout >= Vset + margin; re-enabled only by restarting the program
 #define PS_OFF_MARGIN           ANALOG_VOLT(0.500)
 
 namespace PowerSupplyStrategy {
@@ -71,9 +71,9 @@ namespace PowerSupplyStrategy {
     // prefix "i_" - accessed from the ADC interrupt
     volatile bool i_active_ = false;
     volatile bool i_overCurrent_ = false;
-    volatile bool i_outputOn_ = false;      // charger output pin state
+    volatile bool i_outputOn_ = false;      // charger output pin state (latched off by no-load protection)
     volatile uint16_t i_setpointAdc_ = 0;   // Vout set point (ADC counts)
-    volatile uint16_t i_offAdc_ = 0;        // disable output when Vout >= this (ADC counts)
+    volatile uint16_t i_offAdc_ = 0;        // latch output off when Vout >= this (ADC counts)
     volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
     volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
     volatile int32_t i_integral_ = 0;
@@ -153,41 +153,28 @@ namespace PowerSupplyStrategy {
         if(!i_active_)
             return;
 
-        if(i_outputOn_) {
-            // current trip is meaningful only while the output switch is enabled:
-            // with output disabled the Ismps input can float high
-            uint16_t ismps = AnalogInputs::getADCValue(AnalogInputs::Ismps);
-            if(ismps >= i_ismpsTripAdc_) {
-                if(++i_overCurrentCnt_ >= PS_OVER_CURRENT_COUNT) {
-                    i_overCurrent_ = true;
-                    i_active_ = false;
-                    SMPS::setValueRaw(0);
-                    hardware::setChargerOutput(false);
-                    i_outputOn_ = false;
-                    return;
-                }
-            } else {
-                i_overCurrentCnt_ = 0;
+        if(!i_outputOn_) {
+            // output is latched off by the no-load protection until program restart;
+            // with output disabled the Ismps input can float high, so skip the trip check
+            i_overCurrentCnt_ = 0;
+            return;
+        }
+
+        uint16_t ismps = AnalogInputs::getADCValue(AnalogInputs::Ismps);
+        if(ismps >= i_ismpsTripAdc_) {
+            if(++i_overCurrentCnt_ >= PS_OVER_CURRENT_COUNT) {
+                i_overCurrent_ = true;
+                i_active_ = false;
+                i_outputOn_ = false;
+                SMPS::setValueRaw(0);
+                hardware::setChargerOutput(false);
+                return;
             }
         } else {
             i_overCurrentCnt_ = 0;
         }
 
         uint16_t vout = readVoutAdc();
-
-        if(!i_outputOn_) {
-            // output was disabled by the no-load protection:
-            // wait until Vout falls back to the set point, then enable it again
-            if(vout <= i_setpointAdc_) {
-                i_integral_ = 0;
-                i_mv_ = 0;
-                i_overCurrentCnt_ = 0;
-                SMPS::setValueRaw(0);
-                hardware::setChargerOutput(true);
-                i_outputOn_ = true;
-            }
-            return;
-        }
 
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
@@ -216,7 +203,7 @@ namespace PowerSupplyStrategy {
             if(vout >= i_offAdc_) {
                 // zero current command and Vout above Vset + margin:
                 // PWM=0 alone leaves a residual current in the 200W SMPS,
-                // so disable the output switch to stop the no-load runaway
+                // so latch the output switch off to stop the no-load runaway
                 i_integral_ = 0;
                 i_overCurrentCnt_ = 0;
                 hardware::setChargerOutput(false);
