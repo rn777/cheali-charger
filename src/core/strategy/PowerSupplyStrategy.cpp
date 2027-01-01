@@ -56,9 +56,6 @@
 #define PS_OVER_CURRENT_COUNT   8
 // max PWM value change per ADC update (soft-start / slew rate limit)
 #define PS_MAX_PWM_STEP         512
-// no-load protection: disable the output switch when the PI already asks for zero current
-// and Vout >= Vset + margin; enable back when Vout <= Vset.
-#define PS_OFF_MARGIN           ANALOG_VOLT(0.500)
 
 namespace PowerSupplyStrategy {
 
@@ -71,9 +68,7 @@ namespace PowerSupplyStrategy {
     // prefix "i_" - accessed from the ADC interrupt
     volatile bool i_active_ = false;
     volatile bool i_overCurrent_ = false;
-    volatile bool i_outputOn_ = false;      // charger output pin state
     volatile uint16_t i_setpointAdc_ = 0;   // Vout set point (ADC counts)
-    volatile uint16_t i_offAdc_ = 0;        // disable output when Vout >= this (ADC counts)
     volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
     volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
     volatile int32_t i_integral_ = 0;
@@ -108,18 +103,12 @@ namespace PowerSupplyStrategy {
         if(itrip > MAX_CHARGE_I + PS_HW_CURRENT_MARGIN)
             itrip = MAX_CHARGE_I + PS_HW_CURRENT_MARGIN;
 
-        AnalogInputs::ValueType voff = vend + PS_OFF_MARGIN;
-        if(voff > MAX_CHARGE_V)
-            voff = MAX_CHARGE_V;
-
         uint16_t setpoint = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vend);
-        uint16_t offLevel = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, voff);
         uint16_t mvLimit  = AnalogInputs::reverseCalibrateValue(AnalogInputs::IsmpsSet, Strategy::maxI);
         uint16_t trip     = AnalogInputs::reverseCalibrateValue(AnalogInputs::Ismps, itrip);
 
         ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
             i_setpointAdc_ = setpoint;
-            i_offAdc_ = offLevel;
             i_mvLimit_ = mvLimit;
             i_ismpsTripAdc_ = trip;
         }
@@ -137,7 +126,6 @@ namespace PowerSupplyStrategy {
         }
         SMPS::powerOn();
         SMPS::setValueRaw(0);
-        i_outputOn_ = true;
         updateSetpoints();
         i_active_ = true;
     }
@@ -168,19 +156,6 @@ namespace PowerSupplyStrategy {
 
         uint16_t vout = readVoutAdc();
 
-        if(!i_outputOn_) {
-            // output was disabled by the no-load protection:
-            // wait until Vout falls back to the set point, then enable it again
-            if(vout <= i_setpointAdc_) {
-                i_integral_ = 0;
-                i_mv_ = 0;
-                SMPS::setValueRaw(0);
-                hardware::setChargerOutput(true);
-                i_outputOn_ = true;
-            }
-            return;
-        }
-
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
         int32_t ki = (err >= 0) ? PS_KI : PS_KI_DOWN;
@@ -200,22 +175,6 @@ namespace PowerSupplyStrategy {
         int32_t prev = i_mv_;
         if(mv > prev + PS_MAX_PWM_STEP) {
             mv = prev + PS_MAX_PWM_STEP;
-        }
-
-        if(mv <= 0) {
-            i_mv_ = 0;
-            SMPS::setValueRaw(0);
-            if(vout >= i_offAdc_) {
-                // zero current command and Vout above Vset + margin:
-                // PWM=0 alone leaves a residual current in the 200W SMPS,
-                // so disable the output switch to stop the no-load runaway
-                i_integral_ = 0;
-                hardware::setChargerOutput(false);
-                i_outputOn_ = false;
-            } else {
-                i_integral_ = i;
-            }
-            return;
         }
 
         i_integral_ = i;
