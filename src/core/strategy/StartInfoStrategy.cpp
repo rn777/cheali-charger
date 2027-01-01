@@ -56,13 +56,9 @@ Strategy::statusType StartInfoStrategy::doStrategy()
 
     cell_nr = v_balance = false;
 
-    //no battery/load on the output: warn (beep/blink), but do not block the start,
-    //so that charging of a 0V battery is still possible
-    v_out = !AnalogInputs::isConnected(AnalogInputs::Vout);
-    if(ProgramData::battery.type == ProgramData::UnknownBatteryType
-            || ProgramData::battery.type == ProgramData::LED) {
-        v_out = false;
-    }
+    //no "no load" warning: a deeply discharged battery may take seconds to show any voltage,
+    //the constant beeping/blinking would be annoying (charging a 0V battery must stay possible)
+    v_out = false;
 
     is_cells = AnalogInputs::getConnectedBalancePortCellsCount();
 
