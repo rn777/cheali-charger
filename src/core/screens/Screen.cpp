@@ -233,7 +233,7 @@ void Screen::runCalibrationError(const char *s, uint8_t error) {
 
 
 void Screen::runWelcomeScreen() {
-    Screen::displayStrings(PSTR( CHEALI_CHARGER_PROJECT_NAME_STRING "\n"
+    Screen::displayStrings(PSTR( "iMAX B8+ moded\n"
                                 "v" CHEALI_CHARGER_VERSION_STRING));
     Time::delay(3000);
 }

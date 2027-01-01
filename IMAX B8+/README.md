@@ -90,6 +90,8 @@
 - **`a50W_SOFT_START`** (включено): в `50W/SMPS_PID.cpp` ошибка интегратора ограничена 500,
   а в `SMPS::trySetIout()` ограничение скорости `SMPS_MAX_CURRENT_CHANGE_dM` остаётся для
   архитектуры 200W и отключается для 50W. **Для ECO8 (200W) поведение по току не меняется.**
+- **Приветственный экран** (`Screen.cpp::runWelcomeScreen()`): первая строка — `iMAX B8+ moded`,
+  вторая — `v2.02_<номер сборки>` (версия не менялась).
 - **`CURRENT_PULS`** и **`ENABLE_AutoTime`** — код добавлен, но по умолчанию **отключён**
   (как в Iggnus): импульсный сброс тока раз в ~4 мин в `TheveninMethod` и авто-расчёт `Tlim`
   (`ProgramData::changedIc()/changedId()`); включение — раскомментировать `#define` в `GlobalConfig.h`.
