@@ -73,7 +73,10 @@ firmware within the same architecture are mostly interchangeable,
 (they differ only in the default calibration and sometimes in output power).  
 WARNING: flashing a firmware with higher output power may destroy your charger.
 
-You can find the latest unstable version [here](../hex/unstable/).
+Prebuilt firmware for IMAX B8+ / HobbyKing ECO8 (2.02 + PowerSupply mode): see
+[`IMAX B8+/relise/`](../IMAX%20B8%2B/relise/README.md). Other targets are built by GitHub Actions
+(`.github/workflows/atmega.yml`). The upstream `hex/` folder with old 2.00/2.01 builds was removed
+from this fork — it is still available in the upstream repository `stawel/cheali-charger`.
 
 | firmware name                                                 | architecture  |  differences                          |
 |---------------------------------------------------------------|---------------|---------------------------------------|
