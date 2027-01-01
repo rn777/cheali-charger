@@ -66,6 +66,37 @@
   (с первого результата `DEC` возвращает на предыдущую страницу); **`START`** — снова включить
   автоматическое переключение каждые 3 секунды. При смене программы/старте ручной режим сбрасывается.
 
+### 5. Улучшения, портированные из форка Iggnus (cheali-charger-i1)
+
+- **`FREEZE_COMPLETED`** (включено): по завершении программы (`chargingComplete()`) вместо ожидания
+  кнопки (`waitButtonOrDisableOutput`) экран «program completed» и первый экран программы циклически
+  чередуются примерно раз в 1 с (`waitButtonPressedLimTime()`), выход — по любой кнопке;
+  через 3 минуты выход `OUTPUT_DISABLE_PIN` отключается.
+- **`UNDERVOLTAGE_LOW_CURRENT`** (включено): при напряжении батареи ниже `VDischarged` ток заряда
+  делится на 4 (`TheveninChargeStrategy`); в `DeltaChargeStrategy` при напряжении ниже `VDischarged`
+  уставка тока `maxI / 4`, иначе `maxI`.
+- **Thevenin::calculateI** — приращение: `i = (v − VLast_)·uI/iV + ILast_` (учёт последней точки).
+- **minIc / minId**: `Ic/16` и `Id/16` вместо `/10`; `changedCapacity()`: `Ic = capacity/2`,
+  для Pb ещё `/2`, `Id = Ic`.
+- **Меню**: `minIc`/`minId` доступны в разделе батареи для всех типов (не только «advanced»),
+  шаг SMART; те же поля в «settings» — шаг SMART (`0.001 А`, максимум `0.5 А`).
+- **Pb (TheveninMethod::normalizeI)**: в CV-режиме ток растёт не более чем на 1 шаг АЦП за итерацию.
+- **StartInfoStrategy**: `v_out = false` — можно стартовать заряд 0-вольтовых батарей
+  (проверка балансировочного порта сохранена).
+- **Monitor**: кэш `c_limit` считывается при `powerOn()`; логика отключения по ёмкости перенесена
+  из Iggnus (сравнение с закэшированным лимитом, пересчёт при изменении лимита, для NiXX с
+  длинным зарядом — `COMPLETE`); LiXX 2S без балансировочного порта при «battery disconnected»
+  считается завершённой (`COMPLETE`), а не ошибкой.
+- **`a50W_SOFT_START`** (включено): в `50W/SMPS_PID.cpp` ошибка интегратора ограничена 500,
+  а в `SMPS::trySetIout()` ограничение скорости `SMPS_MAX_CURRENT_CHANGE_dM` остаётся для
+  архитектуры 200W и отключается для 50W. **Для ECO8 (200W) поведение по току не меняется.**
+- **`CURRENT_PULS`** и **`ENABLE_AutoTime`** — код добавлен, но по умолчанию **отключён**
+  (как в Iggnus): импульсный сброс тока раз в ~4 мин в `TheveninMethod` и авто-расчёт `Tlim`
+  (`ProgramData::changedIc()/changedId()`); включение — раскомментировать `#define` в `GlobalConfig.h`.
+- **Для ECO8 без эффекта (информативно)**: правка знаменателя `VDischarged` в `calculateNewI()`
+  Iggnus касается других типов/веток и в этой базе 2.02 уже учтена; исключение `Vout_plus_pin`
+  из проверки «дисбаланс ячейки» не влияет на ECO8 без балансировочного порта.
+
 ## Ограничения
 
 - Выходной каскад — только buck (у архитектуры 200W один ШИМ `SMPS_VALUE_PIN`, без boost),
@@ -95,6 +126,10 @@ avrdude -patmega32 -cusbasp -Uflash:w:cheali-charger-HobbyKing-ECO8-150W-7A-8S_2
   `src/core/menus/ProgramMenus.cpp`, `ProgramDataMenu.cpp`,
   `src/core/screens/ScreenEditable.cpp`, `ScreenPages.h`, `ScreenStartInfo.cpp`, `ScreenCycle.cpp`,
   `Screen.cpp`, `Screen.h`, `src/core/strategy/SMPS.cpp`, `SMPS.h`, `strategy.cmake`,
-  `src/core/strings/standard.h`, `src/hardware/atmega32/generic/200W/AnalogInputsADC.cpp`.
+  `src/core/strings/standard.h`, `src/hardware/atmega32/generic/200W/AnalogInputsADC.cpp`,
+  `src/core/AnalogInputs.cpp`, `AnalogInputs.h`, `GlobalConfig.h`, `Utils.cpp`, `Utils.h`,
+  `src/core/menus/SettingsMenu.cpp`, `src/core/strategy/Monitor.h`, `DeltaChargeStrategy.cpp`,
+  `StartInfoStrategy.cpp`, `Strategy.cpp`, `Thevenin.cpp`, `TheveninChargeStrategy.cpp`,
+  `TheveninMethod.cpp`, `src/hardware/atmega32/generic/50W/SMPS_PID.cpp`.
 - Сборка: GitHub Actions `.github/workflows/atmega.yml` (цели atmega32; в эту папку копируется только
   результат цели `HobbyKing-ECO8-150W-7A-8S`).
