@@ -56,10 +56,11 @@
 #define PS_OVER_CURRENT_COUNT   8
 // max PWM value change per ADC update (soft-start / slew rate limit)
 #define PS_MAX_PWM_STEP         512
-// no-load protection: latch the output off when the PI already asks for zero current
-// and Vout >= Vset + margin; re-enabled only by restarting the program
-#define PS_OFF_MARGIN           ANALOG_VOLT(2.000)
-// number of consecutive ADC updates to confirm the latch condition
+// no-load protection: switch the output off when the PI already asks for zero current
+// and Vout >= Vset + margin; re-enabled automatically when Vout drops to Vset
+// (hysteresis regulation / burst mode for loads below the SMPS residual current)
+#define PS_OFF_MARGIN           ANALOG_VOLT(0.500)
+// number of consecutive ADC updates to confirm the output-off condition
 #define PS_OFF_COUNT            3
 
 namespace PowerSupplyStrategy {
@@ -157,7 +158,7 @@ namespace PowerSupplyStrategy {
             return;
 
         if(!i_outputOn_) {
-            // output is latched off by the no-load protection until program restart;
+            // output is switched off by the no-load protection (re-enabled from doStrategy());
             // with output disabled the Ismps input can float high, so skip the trip check
             i_overCurrentCnt_ = 0;
             return;
@@ -206,7 +207,7 @@ namespace PowerSupplyStrategy {
             if(vout >= i_offAdc_) {
                 // zero current command and Vout above Vset + margin:
                 // PWM=0 alone leaves a residual current in the 200W SMPS,
-                // so latch the output switch off to stop the no-load runaway
+                // so switch the output off to stop the no-load runaway
                 if(++i_offCnt_ >= PS_OFF_COUNT) {
                     i_overCurrentCnt_ = 0;
                     i_offCnt_ = 0;
@@ -232,12 +233,26 @@ namespace PowerSupplyStrategy {
             Program::stopReason = Monitor::string_outputCurrentToHigh;
             return Strategy::ERROR;
         }
-        if(!i_outputOn_ && SMPS::isPowerOn()) {
-            // output is latched off: stop the SMPS as well, so the analog inputs
-            // report Iout = 0 instead of the floating Ismps level (~2.3 A)
-            SMPS::powerOff();
-        }
         updateSetpoints();
+        if(!i_outputOn_) {
+            if(SMPS::isPowerOn()) {
+                // output is switched off by the no-load protection: stop the SMPS as well,
+                // so the analog inputs report Iout = 0 instead of the floating Ismps level (~2.3 A)
+                SMPS::powerOff();
+            }
+            if(readVoutAdc() <= i_setpointAdc_) {
+                // Vout dropped back to the set point (load present): re-enable the output
+                ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+                    i_integral_ = 0;
+                    i_mv_ = 0;
+                    i_overCurrentCnt_ = 0;
+                    i_offCnt_ = 0;
+                }
+                SMPS::powerOn();
+                SMPS::setValueRaw(0);
+                i_outputOn_ = true;
+            }
+        }
         return Strategy::RUNNING;
     }
 }
