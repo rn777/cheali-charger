@@ -45,16 +45,20 @@
  * (calibrateValue(Vout_plus_pin) - calibrateValue(Vout_minus_pin)), so the
  * regulator does not depend on the calibration curves of the two pins
  * being identical (e.g. after "expert" calibration).
- * Gains are powers of two (shifts): ~142 PWM counts per 0.1 A.
+ * Gains are powers of two (shifts): ~400 PWM counts per 0.1 A.
+ * The Vout ADC is 16-bit left-adjusted: ~1385 counts per 1 V (~0.72 mV per count), so the
+ * error in mV is scaled by 11/8 (~1.375) to keep the same gain as the former ADC-count loop.
  */
+#define PS_ERR_SCALE_NUM 11
+#define PS_ERR_SCALE_SHIFT 3
 #ifndef PS_P_SHIFT
-#define PS_P_SHIFT 6        // P: p = error >> PS_P_SHIFT (64 mV per PWM count)
+#define PS_P_SHIFT 1        // P: p = e >> PS_P_SHIFT (e = error * 11/8, ADC-count units)
 #endif
 #ifndef PS_I_SHIFT
-#define PS_I_SHIFT 8        // I when below set point: i += error >> PS_I_SHIFT per update
+#define PS_I_SHIFT 3        // I when below set point: i += e >> PS_I_SHIFT per update
 #endif
 #ifndef PS_I_DOWN_SHIFT
-#define PS_I_DOWN_SHIFT 5   // I when above set point: i += error >> PS_I_DOWN_SHIFT (fast unwinding)
+#define PS_I_DOWN_SHIFT 0   // I when above set point: i += e >> PS_I_DOWN_SHIFT (fast unwinding)
 #endif
 
 // current cutoff: max(maxI + 1A, maxI * 3/2), limited to MAX_CHARGE_I + 1A
@@ -210,8 +214,9 @@ namespace PowerSupplyStrategy {
         i_prevVout_ = vout;
 
         int32_t err = (int32_t)i_setpointV_ - (int32_t)vout;
-        int32_t p = err >> PS_P_SHIFT;
-        int32_t i = i_integral_ + (err >> ((err >= 0) ? PS_I_SHIFT : PS_I_DOWN_SHIFT));
+        int32_t e = (err * PS_ERR_SCALE_NUM) >> PS_ERR_SCALE_SHIFT;
+        int32_t p = e >> PS_P_SHIFT;
+        int32_t i = i_integral_ + (e >> ((err >= 0) ? PS_I_SHIFT : PS_I_DOWN_SHIFT));
         int32_t mv = p + i;
         int32_t mvLimit = i_mvLimit_;
 
