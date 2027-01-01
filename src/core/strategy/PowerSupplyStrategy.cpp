@@ -61,14 +61,14 @@
 // number of consecutive ADC updates over the current trip to confirm an error
 #define PS_OVER_CURRENT_COUNT   8
 // max PWM value change per ADC update (soft-start / slew rate limit);
-// ~0.022 A per update with the default IsmpsSet calibration (142 counts / 0.1 A)
-#define PS_MAX_PWM_STEP         32
+// ~0.011 A per update with the default IsmpsSet calibration (142 counts / 0.1 A)
+#define PS_MAX_PWM_STEP         16
 // no-load protection: switch the output off when the PI already asks for zero current,
 // Vout >= Vset + margin and Vout is still rising (with a load Vout falls at zero PWM,
 // so the protection does not trigger); re-enabled automatically when Vout drops to Vset
-#define PS_OFF_MARGIN           ANALOG_VOLT(0.500)
+#define PS_OFF_MARGIN           ANALOG_VOLT(0.300)
 // number of consecutive ADC updates to confirm the output-off condition
-#define PS_OFF_COUNT            2
+#define PS_OFF_COUNT            1
 // number of ADC updates to wait before re-enabling the output (cooldown, ~0.6 s)
 #define PS_REENABLE_COOLDOWN    50
 
