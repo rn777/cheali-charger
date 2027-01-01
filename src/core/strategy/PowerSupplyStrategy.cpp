@@ -20,6 +20,7 @@
 #include "Hardware.h"
 #include "ProgramData.h"
 #include "Program.h"
+#include "Settings.h"
 #include "Utils.h"
 #include "AnalogInputs.h"
 #include "memory.h"
@@ -28,31 +29,32 @@
 /*
  * Adjustable power supply (CC/CV):
  *  - voltage set point  = Strategy::endV  (battery.Vc_per_cell, cells = 1)
- *  - current limit      = Strategy::maxI  (battery.Ic)
+ *  - current limit      = Strategy::maxI  (battery.Ic), clamped by settings.maxIc
+ *                         and by the power limit settings.maxPc / Vset
  *
  * The hardware regulates the output current (PWM value -> current set point),
  * so the output voltage is regulated by a firmware PI controller which is
  * executed from the ADC interrupt (see AnalogInputsADC, 200W).
  * The controller output (MV) is the SMPS PWM value, limited by the PWM value
- * corresponding to Strategy::maxI (constant current mode).
+ * corresponding to the (limited) current (constant current mode).
  *
- * error = setpoint - vout (in Vout ADC counts),
- * MV    = Kp * error + integral(error).
+ * error = setpoint - vout (in mV, both values are calibrated),
+ * MV    = Kp * error + integral(error), in SMPS PWM counts.
+ *
+ * The voltage is measured through the same calibration as the display
+ * (calibrateValue(Vout_plus_pin) - calibrateValue(Vout_minus_pin)), so the
+ * regulator does not depend on the calibration curves of the two pins
+ * being identical (e.g. after "expert" calibration).
+ * Gains are powers of two (shifts): ~142 PWM counts per 0.1 A.
  */
-/*
- * The error is measured in Vout ADC counts: ~28 counts per 1 V (5 V ~ 141 counts),
- * the controller output (MV) is a SMPS PWM value: ~142 counts per 0.1 A.
- * Gains are expressed as divisors in ADC counts (integer math, no fractional part),
- * so the regulator must react to errors of a few counts (fractions of a volt).
- */
-#ifndef PS_P_DIV
-#define PS_P_DIV 2          // P: p = error / PS_P_DIV (0.5 PWM count per ADC count)
+#ifndef PS_P_SHIFT
+#define PS_P_SHIFT 6        // P: p = error >> PS_P_SHIFT (64 mV per PWM count)
 #endif
-#ifndef PS_I_DIV
-#define PS_I_DIV 8          // I when below set point: i += error / PS_I_DIV per update
+#ifndef PS_I_SHIFT
+#define PS_I_SHIFT 8        // I when below set point: i += error >> PS_I_SHIFT per update
 #endif
-#ifndef PS_I_DOWN_DIV
-#define PS_I_DOWN_DIV 1     // I when above set point: i += error / PS_I_DOWN_DIV (fast unwinding)
+#ifndef PS_I_DOWN_SHIFT
+#define PS_I_DOWN_SHIFT 5   // I when above set point: i += error >> PS_I_DOWN_SHIFT (fast unwinding)
 #endif
 
 // current cutoff: max(maxI + 1A, maxI * 3/2), limited to MAX_CHARGE_I + 1A
@@ -84,8 +86,8 @@ namespace PowerSupplyStrategy {
     volatile bool i_active_ = false;
     volatile bool i_overCurrent_ = false;
     volatile bool i_outputOn_ = false;      // charger output pin state (latched off by no-load protection)
-    volatile uint16_t i_setpointAdc_ = 0;   // Vout set point (ADC counts)
-    volatile uint16_t i_offAdc_ = 0;        // latch output off when Vout >= this (ADC counts)
+    volatile uint16_t i_setpointV_ = 0;     // Vout set point (mV)
+    volatile uint16_t i_offV_ = 0;          // switch the output off when Vout >= this (mV)
     volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
     volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
     volatile int32_t i_integral_ = 0;
@@ -98,10 +100,13 @@ namespace PowerSupplyStrategy {
     uint16_t lastEndV_ = 0;
     uint16_t lastMaxI_ = 0;
 
-    inline uint16_t readVoutAdc()
+    // output voltage in mV, calibrated (same way as the displayed Vout)
+    inline uint16_t readVoutMv()
     {
-        uint16_t plus  = AnalogInputs::getADCValue(AnalogInputs::Vout_plus_pin);
-        uint16_t minus = AnalogInputs::getADCValue(AnalogInputs::Vout_minus_pin);
+        uint16_t plus  = AnalogInputs::calibrateValue(AnalogInputs::Vout_plus_pin,
+                AnalogInputs::getADCValue(AnalogInputs::Vout_plus_pin));
+        uint16_t minus = AnalogInputs::calibrateValue(AnalogInputs::Vout_minus_pin,
+                AnalogInputs::getADCValue(AnalogInputs::Vout_minus_pin));
         return (plus > minus) ? (plus - minus) : 0;
     }
 
@@ -116,8 +121,16 @@ namespace PowerSupplyStrategy {
         if(vend > MAX_CHARGE_V)
             vend = MAX_CHARGE_V;
 
-        AnalogInputs::ValueType itrip = Strategy::maxI + PS_OVER_CURRENT_MARGIN;
-        AnalogInputs::ValueType itrip2 = Strategy::maxI + Strategy::maxI / 2;
+        //effective current limit: requested, settings.maxIc and the power limit
+        AnalogInputs::ValueType ilimit = Strategy::maxI;
+        if(ilimit > settings.maxIc)
+            ilimit = settings.maxIc;
+        AnalogInputs::ValueType ip = AnalogInputs::evalI(settings.maxPc, vend);
+        if(ip < ilimit)
+            ilimit = ip;
+
+        AnalogInputs::ValueType itrip = ilimit + PS_OVER_CURRENT_MARGIN;
+        AnalogInputs::ValueType itrip2 = ilimit + ilimit / 2;
         if(itrip2 > itrip)
             itrip = itrip2;
         if(itrip > MAX_CHARGE_I + PS_HW_CURRENT_MARGIN)
@@ -127,14 +140,12 @@ namespace PowerSupplyStrategy {
         if(voff > MAX_CHARGE_V)
             voff = MAX_CHARGE_V;
 
-        uint16_t setpoint = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vend);
-        uint16_t offLevel = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, voff);
-        uint16_t mvLimit  = AnalogInputs::reverseCalibrateValue(AnalogInputs::IsmpsSet, Strategy::maxI);
-        uint16_t trip     = AnalogInputs::reverseCalibrateValue(AnalogInputs::Ismps, itrip);
+        uint16_t mvLimit = AnalogInputs::reverseCalibrateValue(AnalogInputs::IsmpsSet, ilimit);
+        uint16_t trip    = AnalogInputs::reverseCalibrateValue(AnalogInputs::Ismps, itrip);
 
         ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
-            i_setpointAdc_ = setpoint;
-            i_offAdc_ = offLevel;
+            i_setpointV_ = vend;
+            i_offV_ = voff;
             i_mvLimit_ = mvLimit;
             i_ismpsTripAdc_ = trip;
         }
@@ -194,14 +205,13 @@ namespace PowerSupplyStrategy {
             i_overCurrentCnt_ = 0;
         }
 
-        uint16_t vout = readVoutAdc();
+        uint16_t vout = readVoutMv();
         uint16_t prevVout = i_prevVout_;
         i_prevVout_ = vout;
 
-        int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
-        int32_t p = err / PS_P_DIV;
-        int32_t kiDiv = (err >= 0) ? PS_I_DIV : PS_I_DOWN_DIV;
-        int32_t i = i_integral_ + err / kiDiv;
+        int32_t err = (int32_t)i_setpointV_ - (int32_t)vout;
+        int32_t p = err >> PS_P_SHIFT;
+        int32_t i = i_integral_ + (err >> ((err >= 0) ? PS_I_SHIFT : PS_I_DOWN_SHIFT));
         int32_t mv = p + i;
         int32_t mvLimit = i_mvLimit_;
 
@@ -225,7 +235,7 @@ namespace PowerSupplyStrategy {
         if(mv <= 0) {
             i_mv_ = 0;
             SMPS::setValueRaw(0);
-            if(vout >= i_offAdc_ && vout > prevVout) {
+            if(vout >= i_offV_ && vout > prevVout) {
                 // zero current command, Vout above Vset + margin and still rising:
                 // no load (with a load Vout falls at zero PWM). PWM=0 alone leaves a
                 // residual current in the 200W SMPS, so switch the output off to
@@ -263,7 +273,7 @@ namespace PowerSupplyStrategy {
                 // so the analog inputs report Iout = 0 instead of the floating Ismps level (~2.3 A)
                 SMPS::powerOff();
             }
-            if(i_cooldown_ == 0 && readVoutAdc() <= i_setpointAdc_) {
+            if(i_cooldown_ == 0 && readVoutMv() <= i_setpointV_) {
                 // Vout dropped back to the set point (load present): re-enable the output
                 ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
                     i_integral_ = 0;

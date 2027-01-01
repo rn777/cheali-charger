@@ -207,6 +207,6 @@ avrdude -patmega32 -cusbasp -Uflash:w:cheali-charger-HobbyKing-ECO8-150W-7A-8S_2
 ## Раскладка сборок
 
 - `relise/` — **финальная проверенная сборка `r42`** (hex/bin/eep + `sha1sums.txt` + описание).
-- Корень `IMAX B8+/` — текущая сборка CI (`...-r<N>.{hex,bin,eep}` + `sha1sums.txt`, старые файлы
-  заменяются). Номер `N` = `GITHUB_RUN_NUMBER`; любой push в ветку/master запускает CI и тратит номер.
-  Папку `relise/` CI не трогает.
+- `beta/` — текущие (экспериментальные) сборки CI: `...-r<N>.{hex,bin,eep}` + `sha1sums.txt`;
+  старые файлы заменяются при каждой сборке (`N` = `GITHUB_RUN_NUMBER`, любой push в ветку/master
+  запускает CI и тратит номер). Папку `relise/` CI не трогает.

@@ -100,7 +100,6 @@ namespace ProgramData {
     BatteryClass getBatteryClass();
 
     inline bool isPowerSupply() { return getBatteryClass() == ClassPowerSupply || getBatteryClass() == ClassLED; };
-    inline bool isPowerSupplyClass() { return getBatteryClass() == ClassPowerSupply; };
     inline bool isLiXX() { return getBatteryClass() == ClassLiXX; };
     inline bool isNiXX() { return getBatteryClass() == ClassNiXX; };
     inline bool isPb() { return getBatteryClass() == ClassPb; };
