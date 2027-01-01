@@ -1,3 +1,3 @@
-*.hex -text
-*.bin -text
-*.eep -text
+*.hex binary
+*.bin binary
+*.eep binary
