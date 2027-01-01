@@ -29,8 +29,11 @@
 #include "Monitor.h"
 #include "PolarityCheck.h"
 #include "ScreenCycle.h"
+#include "Time.h"
 
 //TODO: remove constant: 10 (move to #define)
+//time (in seconds) each cycle result screen is displayed
+#define CYCLES_SCREEN_PERIOD_SEC    3
 
 namespace Screen { namespace Cycle {
 
@@ -43,9 +46,8 @@ namespace Screen { namespace Cycle {
 
 void Screen::Cycle::displayCycles()
 {
-    uint8_t c, time = Blink::blinkTime_/8;
     uint8_t all_scr = ProgramDCcycle::currentCycle/2 + 1;
-    c = time % all_scr;
+    uint8_t c = (Time::getSeconds() / CYCLES_SCREEN_PERIOD_SEC) % all_scr;
     lcdSetCursor0_0();
     lcdPrintUnsigned(c+1, 1);
     lcdPrintChar(SCREEN_EMPTY_CELL_CHAR);
