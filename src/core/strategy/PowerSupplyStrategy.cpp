@@ -39,14 +39,20 @@
  * error = setpoint - vout (in Vout ADC counts),
  * MV    = Kp * error + integral(error).
  */
-#ifndef PS_KP
-#define PS_KP 16        // proportional gain, 1/1000
+/*
+ * The error is measured in Vout ADC counts: ~28 counts per 1 V (5 V ~ 141 counts),
+ * the controller output (MV) is a SMPS PWM value: ~142 counts per 0.1 A.
+ * Gains are expressed as divisors in ADC counts (integer math, no fractional part),
+ * so the regulator must react to errors of a few counts (fractions of a volt).
+ */
+#ifndef PS_P_DIV
+#define PS_P_DIV 2          // P: p = error / PS_P_DIV (0.5 PWM count per ADC count)
 #endif
-#ifndef PS_KI
-#define PS_KI 16        // integral gain per update when below set point, 1/1000
+#ifndef PS_I_DIV
+#define PS_I_DIV 8          // I when below set point: i += error / PS_I_DIV per update
 #endif
-#ifndef PS_KI_DOWN
-#define PS_KI_DOWN 500  // integral gain when above set point (fast unwinding, 1/1000)
+#ifndef PS_I_DOWN_DIV
+#define PS_I_DOWN_DIV 1     // I when above set point: i += error / PS_I_DOWN_DIV (fast unwinding)
 #endif
 
 // current cutoff: max(maxI + 1A, maxI * 3/2), limited to MAX_CHARGE_I + 1A
@@ -193,9 +199,9 @@ namespace PowerSupplyStrategy {
         i_prevVout_ = vout;
 
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
-        int32_t p = (err * PS_KP) / 1000;
-        int32_t ki = (err >= 0) ? PS_KI : PS_KI_DOWN;
-        int32_t i = i_integral_ + (err * ki) / 1000;
+        int32_t p = err / PS_P_DIV;
+        int32_t kiDiv = (err >= 0) ? PS_I_DIV : PS_I_DOWN_DIV;
+        int32_t i = i_integral_ + err / kiDiv;
         int32_t mv = p + i;
         int32_t mvLimit = i_mvLimit_;
 
