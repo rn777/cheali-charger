@@ -54,14 +54,17 @@
 #define PS_HW_CURRENT_MARGIN    ANALOG_AMP(1.000)
 // number of consecutive ADC updates over the current trip to confirm an error
 #define PS_OVER_CURRENT_COUNT   8
-// max PWM value change per ADC update (soft-start / slew rate limit)
-#define PS_MAX_PWM_STEP         512
-// no-load protection: switch the output off when the PI already asks for zero current
-// and Vout >= Vset + margin; re-enabled automatically when Vout drops to Vset
-// (hysteresis regulation / burst mode for loads below the SMPS residual current)
+// max PWM value change per ADC update (soft-start / slew rate limit);
+// ~0.022 A per update with the default IsmpsSet calibration (142 counts / 0.1 A)
+#define PS_MAX_PWM_STEP         32
+// no-load protection: switch the output off when the PI already asks for zero current,
+// Vout >= Vset + margin and Vout is still rising (with a load Vout falls at zero PWM,
+// so the protection does not trigger); re-enabled automatically when Vout drops to Vset
 #define PS_OFF_MARGIN           ANALOG_VOLT(0.500)
 // number of consecutive ADC updates to confirm the output-off condition
-#define PS_OFF_COUNT            3
+#define PS_OFF_COUNT            2
+// number of ADC updates to wait before re-enabling the output (cooldown, ~0.6 s)
+#define PS_REENABLE_COOLDOWN    50
 
 namespace PowerSupplyStrategy {
 
@@ -83,6 +86,8 @@ namespace PowerSupplyStrategy {
     volatile int32_t i_mv_ = 0;             // current PWM value (for slew rate limit)
     volatile uint8_t i_overCurrentCnt_ = 0;
     volatile uint8_t i_offCnt_ = 0;
+    volatile uint16_t i_prevVout_ = 0;      // previous Vout sample (for the rising voltage check)
+    volatile uint16_t i_cooldown_ = 0;      // ADC updates left before the output can be re-enabled
 
     uint16_t lastEndV_ = 0;
     uint16_t lastMaxI_ = 0;
@@ -138,6 +143,9 @@ namespace PowerSupplyStrategy {
             i_mv_ = 0;
             i_overCurrentCnt_ = 0;
             i_overCurrent_ = false;
+            i_offCnt_ = 0;
+            i_cooldown_ = 0;
+            i_prevVout_ = 0;
         }
         SMPS::powerOn();
         SMPS::setValueRaw(0);
@@ -161,6 +169,8 @@ namespace PowerSupplyStrategy {
             // output is switched off by the no-load protection (re-enabled from doStrategy());
             // with output disabled the Ismps input can float high, so skip the trip check
             i_overCurrentCnt_ = 0;
+            if(i_cooldown_ > 0)
+                i_cooldown_--;
             return;
         }
 
@@ -179,6 +189,8 @@ namespace PowerSupplyStrategy {
         }
 
         uint16_t vout = readVoutAdc();
+        uint16_t prevVout = i_prevVout_;
+        i_prevVout_ = vout;
 
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
@@ -204,13 +216,15 @@ namespace PowerSupplyStrategy {
         if(mv <= 0) {
             i_mv_ = 0;
             SMPS::setValueRaw(0);
-            if(vout >= i_offAdc_) {
-                // zero current command and Vout above Vset + margin:
-                // PWM=0 alone leaves a residual current in the 200W SMPS,
-                // so switch the output off to stop the no-load runaway
+            if(vout >= i_offAdc_ && vout > prevVout) {
+                // zero current command, Vout above Vset + margin and still rising:
+                // no load (with a load Vout falls at zero PWM). PWM=0 alone leaves a
+                // residual current in the 200W SMPS, so switch the output off to
+                // stop the no-load runaway
                 if(++i_offCnt_ >= PS_OFF_COUNT) {
                     i_overCurrentCnt_ = 0;
                     i_offCnt_ = 0;
+                    i_cooldown_ = PS_REENABLE_COOLDOWN;
                     hardware::setChargerOutput(false);
                     i_outputOn_ = false;
                 }
@@ -240,7 +254,7 @@ namespace PowerSupplyStrategy {
                 // so the analog inputs report Iout = 0 instead of the floating Ismps level (~2.3 A)
                 SMPS::powerOff();
             }
-            if(readVoutAdc() <= i_setpointAdc_) {
+            if(i_cooldown_ == 0 && readVoutAdc() <= i_setpointAdc_) {
                 // Vout dropped back to the set point (load present): re-enable the output
                 ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
                     i_integral_ = 0;
