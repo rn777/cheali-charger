@@ -1,0 +1,30 @@
+name: Create power-supply branch from v2.01
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  create-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create power-supply branch from 1ea4d0d1
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p /tmp/files
+          git show HEAD:.github/workflows/atmega.yml | sed -e 's#actions/checkout@v3#actions/checkout@v4#' -e 's#actions/upload-artifact@v3#actions/upload-artifact@v4#' > /tmp/files/atmega.yml
+          git show HEAD:hex/new-relise/README.md > /tmp/files/README.md
+          git checkout -B power-supply 1ea4d0d1
+          mkdir -p .github/workflows hex/new-relise
+          cp /tmp/files/atmega.yml .github/workflows/atmega.yml
+          cp /tmp/files/README.md hex/new-relise/README.md
+          git add .github/workflows/atmega.yml hex/new-relise/README.md
+          git commit -m "v2.01: add GitHub Actions workflow (upload-artifact@v4) and hex/new-relise folder"
+          git push origin power-supply
