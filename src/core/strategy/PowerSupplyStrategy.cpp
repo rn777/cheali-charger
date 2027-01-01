@@ -43,7 +43,10 @@
 #define PS_KP 64        // proportional gain, 1/1000
 #endif
 #ifndef PS_KI
-#define PS_KI 2         // integral gain per update, 1/1000
+#define PS_KI 4         // integral gain per update when below set point, 1/1000
+#endif
+#ifndef PS_KI_DOWN
+#define PS_KI_DOWN 500  // integral gain when above set point (fast unwinding, 1/1000)
 #endif
 
 // fast overvoltage protection: set voltage + margin
@@ -172,7 +175,8 @@ namespace PowerSupplyStrategy {
 
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
-        int32_t i = i_integral_ + (err * PS_KI) / 1000;
+        int32_t ki = (err >= 0) ? PS_KI : PS_KI_DOWN;
+        int32_t i = i_integral_ + (err * ki) / 1000;
         int32_t mv = p + i;
         int32_t mvLimit = i_mvLimit_;
 
