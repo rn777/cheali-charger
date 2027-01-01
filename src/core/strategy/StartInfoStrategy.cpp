@@ -51,10 +51,18 @@ void StartInfoStrategy::powerOff()
 
 Strategy::statusType StartInfoStrategy::doStrategy()
 {
-    bool cell_nr, v_balance, v_out = false, balance; //v_out = false: allows charging 0V batteries
+    bool cell_nr, v_balance, v_out, balance;
     uint8_t is_cells, should_be_cells;
 
     cell_nr = v_balance = false;
+
+    //no battery/load on the output: warn (beep/blink), but do not block the start,
+    //so that charging of a 0V battery is still possible
+    v_out = !AnalogInputs::isConnected(AnalogInputs::Vout);
+    if(ProgramData::battery.type == ProgramData::UnknownBatteryType
+            || ProgramData::battery.type == ProgramData::LED) {
+        v_out = false;
+    }
 
     is_cells = AnalogInputs::getConnectedBalancePortCellsCount();
 
@@ -88,7 +96,8 @@ Strategy::statusType StartInfoStrategy::doStrategy()
 
     if(Keyboard::getLast() == BUTTON_NONE)
         ok_ = 0;
-    if(!balance && !v_out && Keyboard::getLast() == BUTTON_START) {
+    //v_out is a warning only (0V battery must be chargeable), it does not block the start
+    if(!balance && Keyboard::getLast() == BUTTON_START) {
         ok_++;
     }
     if(ok_ == 2) {

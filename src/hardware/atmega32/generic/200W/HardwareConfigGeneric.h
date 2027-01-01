@@ -36,7 +36,11 @@
 #define ENABLE_T_INTERNAL
 //debug only (stack usage to the serial log)
 //#define ENABLE_STACK_INFO
-#define ENABLE_EXPERT_VOLTAGE_CALIBRATION
+//expert (per-pin) voltage calibration: dangerous, not needed on 200W (the PS loop uses
+//calibrated values per pin, so it is safe to enable it again if really required)
+//#define ENABLE_EXPERT_VOLTAGE_CALIBRATION
+//artificial ADC noise (oversampling) for the NiMH/NiCd dV detection - recommended on atmega32
+#define SETTINGS_ADC_NOISE_DEFAULT  1
 
 #define ANALOG_INPUTS_ADC_RESOLUTION_BITS   10
 #define ANALOG_INPUTS_ADC_BURST_COUNT       14

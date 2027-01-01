@@ -27,7 +27,7 @@
 #define ENABLE_TIME_LIMIT
 #define ENABLE_LCD_RAM_CG
 #define ENABLE_SCREEN_ANIMATION
-//#define ENABLE_SCREEN_KNIGHTRIDEREFFECT
+#define ENABLE_SCREEN_KNIGHTRIDEREFFECT
 
 /* improvements ported from Iggnus cheali-charger-i1 */
 #define FREEZE_COMPLETED
