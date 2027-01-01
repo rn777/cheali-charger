@@ -180,17 +180,6 @@ namespace PowerSupplyStrategy {
             return;
         }
 
-        if(vout >= i_offAdc_) {
-            // Vout is above Vset + hysteresis: completely disable the output
-            // (PWM = 0 alone leaves a small residual current in the 200W SMPS)
-            i_integral_ = 0;
-            i_mv_ = 0;
-            SMPS::setValueRaw(0);
-            hardware::setChargerOutput(false);
-            i_outputOn_ = false;
-            return;
-        }
-
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
         int32_t ki = (err >= 0) ? PS_KI : PS_KI_DOWN;
@@ -210,6 +199,23 @@ namespace PowerSupplyStrategy {
         int32_t prev = i_mv_;
         if(mv > prev + PS_MAX_PWM_STEP) {
             mv = prev + PS_MAX_PWM_STEP;
+        }
+
+        if(mv <= 0) {
+            // zero current command: normally just keep the output enabled
+            // (PWM=0) and let the PI regulate; but if Vout is already above
+            // Vset + hysteresis, disable the output completely (PWM=0 alone
+            // leaves a small residual current in the 200W SMPS)
+            i_mv_ = 0;
+            SMPS::setValueRaw(0);
+            if(vout >= i_offAdc_) {
+                i_integral_ = 0;
+                hardware::setChargerOutput(false);
+                i_outputOn_ = false;
+            } else {
+                i_integral_ = i;
+            }
+            return;
         }
 
         i_integral_ = i;
