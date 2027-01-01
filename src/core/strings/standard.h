@@ -62,6 +62,7 @@ namespace ProgramMenus {
     STRING(storageAndBalance,   "storage+balanc");
     STRING(dcCycle,             "D>C format");
     STRING(capacityCheck,       "capacity check");
+    STRING(powerSupply,         "power supply");
     STRING(editBattery,         "edit battery");
 }
 
@@ -88,6 +89,7 @@ namespace ProgramData {
     STRING(battery_Li435,   "L435");
     STRING(battery_NiZn,    "NiZn");
     STRING(battery_LED,     "LED");
+    STRING(battery_PowerSupply, "PSup");
 }
 
 namespace SettingsMenu {

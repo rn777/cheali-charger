@@ -28,7 +28,7 @@
 
 namespace SMPS {
     bool on_ = false;
-    uint16_t value_;
+    volatile uint16_t value_;
     AnalogInputs::ValueType IoutSet_;
 
     bool isPowerOn()    { return on_; }
@@ -82,6 +82,14 @@ void SMPS::setValue(uint16_t value)
 
     hardware::setChargerValue(value_);
     AnalogInputs::resetMeasurement();
+}
+
+void SMPS::setValueRaw(uint16_t value)
+{
+    if(value > SMPS_UPPERBOUND_VALUE)
+        value = SMPS_UPPERBOUND_VALUE;
+    value_ = value;
+    hardware::setChargerValue(value_);
 }
 
 void SMPS::trySetIout(AnalogInputs::ValueType I)

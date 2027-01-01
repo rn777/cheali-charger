@@ -33,6 +33,7 @@ namespace ProgramDataMenu {
 #define COND_NiZn           8
 #define COND_Unknown        16
 #define COND_LED            32
+#define COND_PowerSupply    64
 
 #define COND_enableT        256
 #define COND_enable_dV      512
@@ -49,7 +50,7 @@ namespace ProgramDataMenu {
 #define COND_BATT_UNKN              (COND_NiXX + COND_Pb + COND_LiXX + COND_NiZn)
 
 uint16_t getSelector() {
-    STATIC_ASSERT(LAST_BATTERY_CLASS == 6);
+    STATIC_ASSERT(LAST_BATTERY_CLASS == 7);
     uint16_t result = 1<<14;
     if(battery.type != NoneBatteryType) {
         result += 1 << getBatteryClass();
@@ -96,11 +97,12 @@ const EditMenu::StaticEditData editData[] PROGMEM = {
 {string_Vc_per_cell,    COND_Unknown,       BATTERY(V, Vc_per_cell),                {50,ANALOG_VOLT(0.0),MAX_CHARGE_V}},
 {string_Vcutoff,        ADV(NiXX),          BATTERY(V, Vc_per_cell),                {CE_STEP_TYPE_KEY_SPEED, ANALOG_VOLT(1.200), ANALOG_VOLT(2.000)}},
 {string_Vcutoff,        COND_LED,           BATTERY(V, Vc_per_cell),                {CE_STEP_TYPE_SMART, ANALOG_VOLT(0.001), MAX_CHARGE_V}},
+{string_Vcutoff,        COND_PowerSupply,   BATTERY(V, Vc_per_cell),                {CE_STEP_TYPE_SMART, ANALOG_VOLT(0.500), MAX_CHARGE_V - ANALOG_VOLT(3.000)}},
 {string_Vs_per_cell,    ADV(LiXX),          BATTERY(V, Vs_per_cell),                {CE_STEP_TYPE_KEY_SPEED,ANALOG_VOLT(0.0),ANALOG_VOLT(5.0)}},
 {string_Vd_per_cell,    COND_BATT_UNKN+COND_advanced, BATTERY(V, Vd_per_cell),      {CE_STEP_TYPE_KEY_SPEED,ANALOG_VOLT(0.0),ANALOG_VOLT(5.0)}},
 {string_Vd_per_cell,    COND_Unknown,       BATTERY(V, Vd_per_cell),                {50,ANALOG_VOLT(0.0),MAX_CHARGE_V}},
 {string_capacity,       COND_BATTERY,       BATTERY(CHARGE, capacity),              {CE_STEP_TYPE_SMART, ANALOG_MIN_CHARGE, ANALOG_MAX_CHARGE}},
-{string_Ic,             COND_BATTERY+COND_LED, BATTERY(A, Ic),                      {CE_STEP_TYPE_SMART, ANALOG_AMP(0.001), MAX_CHARGE_I}},
+{string_Ic,             COND_BATTERY+COND_LED+COND_PowerSupply, BATTERY(A, Ic),        {CE_STEP_TYPE_SMART, ANALOG_AMP(0.001), MAX_CHARGE_I}},
 {string_minIc,          ADV(LiXX_NiZn_Pb_Unkn), BATTERY(A, minIc),                  {CE_STEP_TYPE_SMART, ANALOG_AMP(0.001), MAX_CHARGE_I}},
 {string_Id,             COND_BATTERY,       BATTERY(A, Id),                         {CE_STEP_TYPE_SMART, ANALOG_AMP(0.001), MAX_DISCHARGE_I}},
 {string_minId,          ADV(BATTERY),       BATTERY(A, minId),                      {CE_STEP_TYPE_SMART, ANALOG_AMP(0.001), MAX_DISCHARGE_I}},
@@ -114,7 +116,7 @@ const EditMenu::StaticEditData editData[] PROGMEM = {
 {string_dTdt,           COND_enable_dT,     BATTERY_N(TEMP_MINUT, 6, deltaT),       {ANALOG_CELCIUS(0.1), ANALOG_CELCIUS(0.1), ANALOG_CELCIUS(9)}},
 {string_externTCO,      COND_enableT,       BATTERY_N(TEMPERATURE, 3, externTCO),   {Tstep, Tmin, Tmax}},
 
-{string_timeLimit,      COND_BATTERY+COND_LED, BATTERY(CHARGE_TIME, time),          {CE_STEP_TYPE_SMART, 0, ANALOG_MAX_TIME_LIMIT}},
+{string_timeLimit,      COND_BATTERY+COND_LED+COND_PowerSupply, BATTERY(CHARGE_TIME, time), {CE_STEP_TYPE_SMART, 0, ANALOG_MAX_TIME_LIMIT}},
 {string_capCoff,        COND_BATTERY,       BATTERY(PROCENTAGE, capCutoff),         {1, 1, 250}},
 {string_DCcycles,       COND_NiXX_Pb,       BATTERY(UNSIGNED, DCcycles),            {1, 0, 5}},
 {string_DCRestTime,     ADV(BATTERY),       BATTERY(MINUTES, DCRestTime),           {1, 1, 99}},

@@ -35,6 +35,9 @@ namespace SMPS {
 
     uint16_t getValue();
     void setValue(uint16_t value);
+    // sets the PWM value immediately (without resetting measurements),
+    // safe to call from the ADC interrupt
+    void setValueRaw(uint16_t value);
 
     void powerOn();
     void powerOff();

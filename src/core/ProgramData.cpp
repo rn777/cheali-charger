@@ -60,6 +60,8 @@ const AnalogInputs::ValueType voltsPerCell[][ProgramData::LAST_VOLTAGE_TYPE] PRO
 /*Unknown*/ { 1,                  ANALOG_VOLT(4.000), ANALOG_VOLT(2.000), 1,                  1},
 //PowerSupply
 /*LED*/     { 1,                  ANALOG_VOLT(4.000), 1,                  1,                  1},
+//PowerSupply (adjustable power supply mode, VCharged = output voltage)
+/*PSupply*/ { 1,                  ANALOG_VOLT(5.000), 1,                  1,                  1},
 
 };
 
@@ -112,6 +114,7 @@ const char * const  ProgramData::batteryString[] PROGMEM = {
         string_battery_NiZn,
         string_battery_Unknown,
         string_battery_LED,
+        string_battery_PowerSupply,
 };
 
 STATIC_ASSERT(sizeOfArray(ProgramData::batteryString) == ProgramData::LAST_BATTERY_TYPE);
@@ -128,7 +131,8 @@ const ProgramData::BatteryClass ProgramData::batteryClassMap[] PROGMEM = {
 /*Li435*/   ClassLiXX,
 /*NiZn*/    ClassNiZn,
 /*Unknown*/ ClassUnknown,
-/*LED*/     ClassLED
+/*LED*/     ClassLED,
+/*PSupply*/ ClassPowerSupply
 };
 
 
@@ -183,7 +187,7 @@ uint16_t ProgramData::getMaxId()
 
 uint16_t ProgramData::getMaxCells()
 {
-    if(battery.type == UnknownBatteryType || battery.type == LED)
+    if(battery.type == UnknownBatteryType || battery.type == LED || battery.type == PowerSupply)
         return 1;
     uint16_t v = getDefaultVoltagePerCell(VCharged);
     return MAX_CHARGE_V / v;
@@ -207,6 +211,14 @@ void ProgramData::check()
     if(battery.cells > v) battery.cells = v;
     v = 1;
     if(battery.cells < v) battery.cells = v;
+
+    if(battery.type == PowerSupply) {
+        //keep the output voltage set point below MAX_CHARGE_V - 3V (Monitor limit)
+        v = MAX_CHARGE_V - ANALOG_VOLT(3.000);
+        if(battery.Vc_per_cell > v) battery.Vc_per_cell = v;
+        v = ANALOG_VOLT(0.500);
+        if(battery.Vc_per_cell < v) battery.Vc_per_cell = v;
+    }
 
 
     v = getMaxIc();
@@ -331,6 +343,7 @@ void ProgramData::printProgramData(uint8_t index)
         Screen::StartInfo::printVoltageString(9);
         break;
     case LED:
+    case PowerSupply:
         lcdPrintCurrent(battery.Ic,5);
         lcdPrintSpace1();
         Screen::StartInfo::printVoltageString(4);

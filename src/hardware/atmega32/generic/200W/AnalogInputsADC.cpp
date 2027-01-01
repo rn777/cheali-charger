@@ -26,6 +26,7 @@
 #include "IO.h"
 #include "Settings.h"
 #include "AnalogInputsPrivate.h"
+#include "PowerSupplyStrategy.h"
 
 //#define ENABLE_DEBUG
 #include "debug.h"
@@ -266,6 +267,9 @@ void conversionDone()
                 PORTB = getPortBAddress(adc_input_next.mux);
             }
         }
+        /* fast regulation loop for the power supply mode */
+        if(adc_input.ai_name == AnalogInputs::Vout_plus_pin)
+            PowerSupplyStrategy::adcUpdate();
 
         break;
 

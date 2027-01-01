@@ -33,7 +33,7 @@
 namespace Screen {
 namespace StartInfo {
 
-    const char programString[] PROGMEM = "ChCBBlDiFCStSBCYCC";
+    const char programString[] PROGMEM = "ChCBBlDiFCStSBCYCCPS";
 
     void printProgram2chars(Program::ProgramType prog)
     {
@@ -46,7 +46,7 @@ namespace StartInfo {
     void printVoltageString(int8_t dig)
     {
         uint16_t voltage = ProgramData::getDefaultVoltage();
-        if(ProgramData::battery.type == ProgramData::UnknownBatteryType || ProgramData::battery.type == ProgramData::LED) {
+        if(ProgramData::battery.type == ProgramData::UnknownBatteryType || ProgramData::battery.type == ProgramData::LED || ProgramData::battery.type == ProgramData::PowerSupply) {
             voltage = ProgramData::getVoltage(ProgramData::VCharged);
             lcdPrintVoltage(voltage, dig);
         } else {
@@ -98,7 +98,7 @@ void Screen::StartInfo::displayStartInfo()
         else lcdPrintSpace1();
     } else {
 
-        if(ProgramData::battery.type == ProgramData::LED) {
+        if(ProgramData::battery.type == ProgramData::LED || ProgramData::battery.type == ProgramData::PowerSupply) {
             lcdPrintCurrent(ProgramData::battery.Ic, 6);
         } else {
             lcdPrintCharge(ProgramData::battery.capacity, 6);

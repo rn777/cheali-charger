@@ -87,6 +87,11 @@ namespace ProgramMenus {
             Program::EditBattery,
     };
 
+    const Program::ProgramType programPowerSupplyMenu[] PROGMEM = {
+            Program::PowerSupply,
+            Program::EditBattery,
+    };
+
 // ProgramType -> strings
     const char * const programMenus_strings[] PROGMEM = {
             string_charge,
@@ -98,11 +103,12 @@ namespace ProgramMenus {
             string_storageAndBalance,
             string_dcCycle,
             string_capacityCheck,
+            string_powerSupply,
             string_editBattery,
     };
 
     inline const Program::ProgramType * getSelectProgramMenu() {
-        STATIC_ASSERT(ProgramData::LAST_BATTERY_CLASS == 6);
+        STATIC_ASSERT(ProgramData::LAST_BATTERY_CLASS == 7);
 
         ProgramData::BatteryClass bc = ProgramData::getBatteryClass();
         if(ProgramData::battery.type == ProgramData::NoneBatteryType)
@@ -115,6 +121,8 @@ namespace ProgramMenus {
             return programNiXXMenu;
         if(bc == ProgramData::ClassLED)
             return programLEDMenu;
+        if(bc == ProgramData::ClassPowerSupply)
+            return programPowerSupplyMenu;
         else return programPbMenu;
     }
 

@@ -1,0 +1,187 @@
+/*
+    cheali-charger - open source firmware for a variety of LiPo chargers
+    Copyright (C) 2013  Paweł Stawicki. All right reserved.
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+#include "PowerSupplyStrategy.h"
+#include "SMPS.h"
+#include "Hardware.h"
+#include "ProgramData.h"
+#include "Program.h"
+#include "Utils.h"
+#include "AnalogInputs.h"
+#include "atomic.h"
+
+/*
+ * Adjustable power supply (CC/CV):
+ *  - voltage set point  = Strategy::endV  (battery.Vc_per_cell, cells = 1)
+ *  - current limit      = Strategy::maxI  (battery.Ic)
+ *
+ * The hardware regulates the output current (PWM value -> current set point),
+ * so the output voltage is regulated by a firmware PI controller which is
+ * executed from the ADC interrupt (see AnalogInputsADC, 200W).
+ * The controller output (MV) is the SMPS PWM value, limited by the PWM value
+ * corresponding to Strategy::maxI (constant current mode).
+ *
+ * error = setpoint - vout (in Vout ADC counts),
+ * MV    = Kp * error + integral(error).
+ */
+#ifndef PS_KP
+#define PS_KP 64        // proportional gain, 1/1000
+#endif
+#ifndef PS_KI
+#define PS_KI 2         // integral gain per update, 1/1000
+#endif
+
+// fast overvoltage protection: set voltage + margin
+#define PS_CUTOFF_MARGIN        ANALOG_VOLT(1.500)
+// overcurrent trip: min(maxI + 1A, MAX_CHARGE_I + margin)
+#define PS_OVER_CURRENT_MARGIN  ANALOG_AMP(1.000)
+#define PS_HW_CURRENT_MARGIN    ANALOG_AMP(0.300)
+
+namespace PowerSupplyStrategy {
+
+    const Strategy::VTable vtable PROGMEM = {
+        powerOn,
+        powerOff,
+        doStrategy
+    };
+
+    // prefix "i_" - accessed from the ADC interrupt
+    volatile bool i_active_ = false;
+    volatile bool i_overCurrent_ = false;
+    volatile bool i_overVoltage_ = false;
+    volatile uint16_t i_setpointAdc_ = 0;   // Vout set point (ADC counts)
+    volatile uint16_t i_cutOffAdc_ = 0;     // fast overvoltage limit (ADC counts)
+    volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
+    volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
+    volatile int32_t i_integral_ = 0;
+
+    uint16_t lastEndV_ = 0;
+    uint16_t lastMaxI_ = 0;
+
+    inline uint16_t readVoutAdc()
+    {
+        uint16_t plus  = AnalogInputs::getADCValue(AnalogInputs::Vout_plus_pin);
+        uint16_t minus = AnalogInputs::getADCValue(AnalogInputs::Vout_minus_pin);
+        return (plus > minus) ? (plus - minus) : 0;
+    }
+
+    void updateSetpoints()
+    {
+        if(lastEndV_ == Strategy::endV && lastMaxI_ == Strategy::maxI)
+            return;
+        lastEndV_ = Strategy::endV;
+        lastMaxI_ = Strategy::maxI;
+
+        AnalogInputs::ValueType vend = Strategy::endV;
+        if(vend > MAX_CHARGE_V)
+            vend = MAX_CHARGE_V;
+        AnalogInputs::ValueType vcut = vend + PS_CUTOFF_MARGIN;
+        if(vcut > MAX_CHARGE_V)
+            vcut = MAX_CHARGE_V;
+
+        AnalogInputs::ValueType itrip = Strategy::maxI + PS_OVER_CURRENT_MARGIN;
+        if(itrip > MAX_CHARGE_I + PS_HW_CURRENT_MARGIN)
+            itrip = MAX_CHARGE_I + PS_HW_CURRENT_MARGIN;
+
+        uint16_t setpoint = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vend);
+        uint16_t cutoff   = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vcut);
+        uint16_t mvLimit  = AnalogInputs::reverseCalibrateValue(AnalogInputs::IsmpsSet, Strategy::maxI);
+        uint16_t trip     = AnalogInputs::reverseCalibrateValue(AnalogInputs::Ismps, itrip);
+
+        ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+            i_setpointAdc_ = setpoint;
+            i_cutOffAdc_ = cutoff;
+            i_mvLimit_ = mvLimit;
+            i_ismpsTripAdc_ = trip;
+        }
+    }
+
+    void powerOn()
+    {
+        lastEndV_ = 0;
+        lastMaxI_ = 0;
+        ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+            i_integral_ = 0;
+            i_overCurrent_ = false;
+            i_overVoltage_ = false;
+        }
+        SMPS::powerOn();
+        SMPS::setValueRaw(0);
+        updateSetpoints();
+        i_active_ = true;
+    }
+
+    void powerOff()
+    {
+        i_active_ = false;
+        SMPS::powerOff();
+    }
+
+    void adcUpdate()
+    {
+        if(!i_active_)
+            return;
+
+        uint16_t ismps = AnalogInputs::getADCValue(AnalogInputs::Ismps);
+        if(ismps >= i_ismpsTripAdc_) {
+            i_overCurrent_ = true;
+            i_active_ = false;
+            SMPS::setValueRaw(0);
+            hardware::setChargerOutput(false);
+            return;
+        }
+
+        uint16_t vout = readVoutAdc();
+        if(vout >= i_cutOffAdc_) {
+            i_overVoltage_ = true;
+            i_active_ = false;
+            SMPS::setValueRaw(0);
+            hardware::setChargerOutput(false);
+            return;
+        }
+
+        int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
+        int32_t p = (err * PS_KP) / 1000;
+        int32_t i = i_integral_ + (err * PS_KI) / 1000;
+        int32_t mv = p + i;
+        int32_t mvLimit = i_mvLimit_;
+
+        if(mv > mvLimit) {
+            mv = mvLimit;
+            i = mvLimit - p;
+        } else if(mv < 0) {
+            mv = 0;
+            i = -p;
+        }
+        i_integral_ = i;
+        SMPS::setValueRaw((uint16_t)mv);
+    }
+
+    Strategy::statusType doStrategy()
+    {
+        if(i_overCurrent_) {
+            Program::stopReason = string_outputCurrentToHigh;
+            return Strategy::ERROR;
+        }
+        if(i_overVoltage_) {
+            Program::stopReason = string_batteryDisconnected;
+            return Strategy::ERROR;
+        }
+        updateSetpoints();
+        return Strategy::RUNNING;
+    }
+}

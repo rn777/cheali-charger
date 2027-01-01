@@ -36,6 +36,7 @@
 #include "DelayStrategy.h"
 #include "ProgramDCcycle.h"
 #include "Calibration.h"
+#include "PowerSupplyStrategy.h"
 
 namespace Program {
     ProgramType programType;
@@ -50,6 +51,7 @@ namespace Program {
     void setupBalance();
     void setupDeltaCharge();
     void setupPowerSupplyCharge();
+    void setupPowerSupply();
     void setupProgramType(ProgramType prog);
 
 } //namespace Program
@@ -110,6 +112,13 @@ void Program::setupPowerSupplyCharge()
     Strategy::strategy = &SimpleChargeStrategy::vtable;
 }
 
+void Program::setupPowerSupply()
+{
+    // adjustable power supply: CC/CV, no output capacitor discharge
+    Strategy::setVI(ProgramData::VCharged, true);
+    Strategy::strategy = &PowerSupplyStrategy::vtable;
+}
+
 
 void Program::setupBalance()
 {
@@ -133,6 +142,9 @@ void Program::setupProgramType(ProgramType prog) {
     case Program::ChargeBalance:
         Strategy::doBalance = true;
         setupTheveninCharge();
+        break;
+    case Program::PowerSupply:
+        setupPowerSupply();
         break;
     case Program::Balance:
         setupBalance();

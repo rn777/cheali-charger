@@ -28,8 +28,8 @@
 
 namespace ProgramData {
 
-    enum BatteryClass {ClassNiXX, ClassPb, ClassLiXX, ClassNiZn, ClassUnknown, ClassLED, LAST_BATTERY_CLASS};
-    enum BatteryType {NoneBatteryType, NiCd, NiMH, Pb, Life, Lilo, Lipo, Li430, Li435, NiZn, UnknownBatteryType, LED, LAST_BATTERY_TYPE};
+    enum BatteryClass {ClassNiXX, ClassPb, ClassLiXX, ClassNiZn, ClassUnknown, ClassLED, ClassPowerSupply, LAST_BATTERY_CLASS};
+    enum BatteryType {NoneBatteryType, NiCd, NiMH, Pb, Life, Lilo, Lipo, Li430, Li435, NiZn, UnknownBatteryType, LED, PowerSupply, LAST_BATTERY_TYPE};
     enum VoltageType {VNominal, VCharged, VDischarged, VStorage, VvalidEmpty, LAST_VOLTAGE_TYPE};
 
 
@@ -99,7 +99,8 @@ namespace ProgramData {
 
     BatteryClass getBatteryClass();
 
-    inline bool isPowerSupply() { return getBatteryClass() == ClassLED; };
+    inline bool isPowerSupply() { return getBatteryClass() == ClassPowerSupply || getBatteryClass() == ClassLED; };
+    inline bool isPowerSupplyClass() { return getBatteryClass() == ClassPowerSupply; };
     inline bool isLiXX() { return getBatteryClass() == ClassLiXX; };
     inline bool isNiXX() { return getBatteryClass() == ClassNiXX; };
     inline bool isPb() { return getBatteryClass() == ClassPb; };

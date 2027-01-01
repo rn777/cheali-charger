@@ -50,24 +50,42 @@ namespace Screen { namespace Editable {
 
 void Screen::Editable::displayLEDScreen()
 {
-    static uint8_t displayMaxI = 0;
+    static uint8_t displaySet = 0;
+    static uint8_t setIorV = 0;
+    const uint16_t vmax = MAX_CHARGE_V - ANALOG_VOLT(3.000);
+
     int dir = getKeyboardDir();
     if(dir) {
-        change0ToInfSmart(&Strategy::maxI, dir);
+        if(setIorV) {
+            changeMinToMaxStep(&Strategy::endV, dir, ANALOG_VOLT(0.500), vmax, ANALOG_VOLT(0.050));
+        } else {
+            change0ToInfSmart(&Strategy::maxI, dir);
+            if(Strategy::maxI > MAX_CHARGE_I)
+                Strategy::maxI = MAX_CHARGE_I;
+        }
         Screen::keyboardButton = BUTTON_NONE;
-        displayMaxI = 10;
+        displaySet = 10;
+    }
+
+    if(Screen::keyboardButton == BUTTON_START) {
+        Screen::keyboardButton = BUTTON_NONE;
+        setIorV = !setIorV;
+        displaySet = 0;
     }
 
     lcdSetCursor0_0();
-    if(displayMaxI) {
-        displayMaxI--;
+    if(displaySet && setIorV == 0) {
+        displaySet--;
         lcdPrintCurrent(Strategy::maxI, 8);
+        lcdPrintSpace1();
+    } else if(displaySet && setIorV == 1) {
+        displaySet--;
+        lcdPrintVoltage(Strategy::endV, 8);
         lcdPrintSpace1();
     } else {
         Screen::Methods::printCharAndTime();
     }
     AnalogInputs::printRealValue(AnalogInputs::Iout, 7);
-    lcdPrintSpaces();
 
     lcdSetCursor0_1();
     AnalogInputs::printRealValue(AnalogInputs::Pout, 8);
