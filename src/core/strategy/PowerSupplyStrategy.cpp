@@ -16,6 +16,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 #include "PowerSupplyStrategy.h"
+#include "DeltaChargeStrategy.h"
 #include "SMPS.h"
 #include "Hardware.h"
 #include "ProgramData.h"
@@ -40,10 +41,10 @@
  * MV    = Kp * error + integral(error).
  */
 #ifndef PS_KP
-#define PS_KP 64        // proportional gain, 1/1000
+#define PS_KP 16        // proportional gain, 1/1000
 #endif
 #ifndef PS_KI
-#define PS_KI 4         // integral gain per update when below set point, 1/1000
+#define PS_KI 16        // integral gain per update when below set point, 1/1000
 #endif
 #ifndef PS_KI_DOWN
 #define PS_KI_DOWN 500  // integral gain when above set point (fast unwinding, 1/1000)
@@ -206,7 +207,7 @@ namespace PowerSupplyStrategy {
             return Strategy::ERROR;
         }
         if(i_overVoltage_) {
-            Program::stopReason = Monitor::string_batteryDisconnected;
+            Program::stopReason = DeltaChargeStrategy::string_batteryVoltageReachedUpperLimit;
             return Strategy::ERROR;
         }
         updateSetpoints();
