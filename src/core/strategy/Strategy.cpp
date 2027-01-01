@@ -25,6 +25,7 @@
 #include "Screen.h"
 #include "ScreenMethods.h"
 #include "IO.h"
+#include "PowerSupplyStrategy.h"
 
 #define STRATEGY_DISABLE_OUTPUT_AFTER_SECONDS (3*60)
 
@@ -147,7 +148,10 @@ namespace Strategy {
                 status = Monitor::run();
                 run = analizeStrategyStatus(status);
 
-                if(run && newMesurmentData != AnalogInputs::getFullMeasurementCount()) {
+                // the power supply strategy needs a faster service loop:
+                // re-enabling of the output after the no-load protection (~175 ms instead of ~1 s)
+                bool powerSupply = (strategy == &PowerSupplyStrategy::vtable);
+                if(run && (newMesurmentData != AnalogInputs::getFullMeasurementCount() || powerSupply)) {
                     newMesurmentData = AnalogInputs::getFullMeasurementCount();
                     status = strategyDoStrategy();
                     run = analizeStrategyStatus(status);

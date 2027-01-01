@@ -34,7 +34,8 @@
 #define ENABLE_LCD_BACKLIGHT
 #define ENABLE_FAN
 #define ENABLE_T_INTERNAL
-#define ENABLE_STACK_INFO
+//debug only (stack usage to the serial log)
+//#define ENABLE_STACK_INFO
 #define ENABLE_EXPERT_VOLTAGE_CALIBRATION
 
 #define ANALOG_INPUTS_ADC_RESOLUTION_BITS   10

@@ -34,14 +34,14 @@ jobs:
             ./bootstrap-avr -DCMAKE_POLICY_VERSION_MINIMUM=3.5
             make -j2
 
-      - name: Collect IMAX B8+ firmware
+      - name: Collect IMAX B8+ firmware (beta)
         run: |
-            mkdir -p "IMAX B8+"
-            rm -f "IMAX B8+"/*.hex "IMAX B8+"/*.bin "IMAX B8+"/*.eep
-            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.hex "IMAX B8+/"
-            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.bin "IMAX B8+/"
-            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.eep "IMAX B8+/"
-            cd "IMAX B8+"
+            mkdir -p "IMAX B8+/beta"
+            rm -f "IMAX B8+/beta"/*.hex "IMAX B8+/beta"/*.bin "IMAX B8+/beta"/*.eep
+            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.hex "IMAX B8+/beta/"
+            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.bin "IMAX B8+/beta/"
+            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.eep "IMAX B8+/beta/"
+            cd "IMAX B8+/beta"
             for f in *.hex *.bin *.eep; do
               [ -e "$f" ] || continue
               mv "$f" "${f%.*}-r${GITHUB_RUN_NUMBER}.${f##*.}"
@@ -49,23 +49,23 @@ jobs:
             sha1sum *.hex *.bin *.eep > sha1sums.txt
             ls -la
 
-      - name: Commit firmware to IMAX B8+ folder
+      - name: Commit firmware to IMAX B8+ beta folder
         run: |
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add "IMAX B8+"
+            git add "IMAX B8+/beta"
             if git diff --cached --quiet; then
               echo "no changes to commit"
             else
-              git commit -m "IMAX B8+: firmware build ${GITHUB_SHA:0:8} (r${GITHUB_RUN_NUMBER})"
+              git commit -m "IMAX B8+ beta: firmware build ${GITHUB_SHA:0:8} (r${GITHUB_RUN_NUMBER})"
               git push
             fi
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: IMAX_B8_plus
+          name: IMAX_B8_plus_beta
           path: |
-                IMAX B8+/*.hex
-                IMAX B8+/*.bin
+                IMAX B8+/beta/*.hex
+                IMAX B8+/beta/*.bin
                 IMAX B8+/*.eep
