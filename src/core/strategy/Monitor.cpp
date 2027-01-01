@@ -241,10 +241,12 @@ Strategy::statusType Monitor::run()
         }
     }
 
-    AnalogInputs::ValueType i_limit = Strategy::maxI + ANALOG_AMP(1.000);
-    if (i_limit < AnalogInputs::getIout()) {
-        Program::stopReason = string_outputCurrentToHigh;
-        return Strategy::ERROR;
+    if(ProgramData::battery.type != ProgramData::PowerSupply) {
+        AnalogInputs::ValueType i_limit = Strategy::maxI + ANALOG_AMP(1.000);
+        if (i_limit < AnalogInputs::getIout()) {
+            Program::stopReason = string_outputCurrentToHigh;
+            return Strategy::ERROR;
+        }
     }
 
     AnalogInputs::ValueType Vin = AnalogInputs::getRealValue(AnalogInputs::Vin);

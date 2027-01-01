@@ -58,7 +58,9 @@
 #define PS_MAX_PWM_STEP         512
 // no-load protection: latch the output off when the PI already asks for zero current
 // and Vout >= Vset + margin; re-enabled only by restarting the program
-#define PS_OFF_MARGIN           ANALOG_VOLT(0.500)
+#define PS_OFF_MARGIN           ANALOG_VOLT(1.000)
+// number of consecutive ADC updates to confirm the latch condition
+#define PS_OFF_COUNT            2
 
 namespace PowerSupplyStrategy {
 
@@ -79,6 +81,7 @@ namespace PowerSupplyStrategy {
     volatile int32_t i_integral_ = 0;
     volatile int32_t i_mv_ = 0;             // current PWM value (for slew rate limit)
     volatile uint8_t i_overCurrentCnt_ = 0;
+    volatile uint8_t i_offCnt_ = 0;
 
     uint16_t lastEndV_ = 0;
     uint16_t lastMaxI_ = 0;
@@ -204,15 +207,20 @@ namespace PowerSupplyStrategy {
                 // zero current command and Vout above Vset + margin:
                 // PWM=0 alone leaves a residual current in the 200W SMPS,
                 // so latch the output switch off to stop the no-load runaway
-                i_integral_ = 0;
-                i_overCurrentCnt_ = 0;
-                hardware::setChargerOutput(false);
-                i_outputOn_ = false;
+                if(++i_offCnt_ >= PS_OFF_COUNT) {
+                    i_integral_ = 0;
+                    i_overCurrentCnt_ = 0;
+                    i_offCnt_ = 0;
+                    hardware::setChargerOutput(false);
+                    i_outputOn_ = false;
+                }
             } else {
+                i_offCnt_ = 0;
                 i_integral_ = i;
             }
             return;
         }
+        i_offCnt_ = 0;
 
         i_integral_ = i;
         i_mv_ = mv;
