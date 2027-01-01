@@ -58,9 +58,9 @@
 #define PS_MAX_PWM_STEP         512
 // no-load protection: latch the output off when the PI already asks for zero current
 // and Vout >= Vset + margin; re-enabled only by restarting the program
-#define PS_OFF_MARGIN           ANALOG_VOLT(1.000)
+#define PS_OFF_MARGIN           ANALOG_VOLT(2.000)
 // number of consecutive ADC updates to confirm the latch condition
-#define PS_OFF_COUNT            2
+#define PS_OFF_COUNT            3
 
 namespace PowerSupplyStrategy {
 
@@ -208,7 +208,6 @@ namespace PowerSupplyStrategy {
                 // PWM=0 alone leaves a residual current in the 200W SMPS,
                 // so latch the output switch off to stop the no-load runaway
                 if(++i_offCnt_ >= PS_OFF_COUNT) {
-                    i_integral_ = 0;
                     i_overCurrentCnt_ = 0;
                     i_offCnt_ = 0;
                     hardware::setChargerOutput(false);
@@ -232,6 +231,11 @@ namespace PowerSupplyStrategy {
         if(i_overCurrent_) {
             Program::stopReason = Monitor::string_outputCurrentToHigh;
             return Strategy::ERROR;
+        }
+        if(!i_outputOn_ && SMPS::isPowerOn()) {
+            // output is latched off: stop the SMPS as well, so the analog inputs
+            // report Iout = 0 instead of the floating Ismps level (~2.3 A)
+            SMPS::powerOff();
         }
         updateSetpoints();
         return Strategy::RUNNING;
