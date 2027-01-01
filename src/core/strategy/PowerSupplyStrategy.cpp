@@ -207,10 +207,13 @@ namespace PowerSupplyStrategy {
             i = -p;
         }
 
-        //slew rate limit (soft-start); decreasing is not limited
+        //slew rate limit (soft-start); decreasing is not limited.
+        //The integral is clamped to the slew-limited value as well, otherwise it winds up
+        //during the ramp and produces a large current/voltage overshoot afterwards.
         int32_t prev = i_mv_;
         if(mv > prev + PS_MAX_PWM_STEP) {
             mv = prev + PS_MAX_PWM_STEP;
+            i = mv - p;
         }
 
         if(mv <= 0) {
