@@ -41,13 +41,43 @@ namespace Screen { namespace Cycle {
     uint16_t cyclesHistoryCapacity[10];
     uint32_t cyclesHistoryTime[10];
 
+    //manual (button) control of the cycle result screens
+    static bool manual_;
+    static uint8_t manualScreen_;
+
 } // namespace Screen
 } // namespace Cycle
 
 void Screen::Cycle::displayCycles()
 {
     uint8_t all_scr = ProgramDCcycle::currentCycle/2 + 1;
-    uint8_t c = (Time::getSeconds() / CYCLES_SCREEN_PERIOD_SEC) % all_scr;
+    uint8_t autoC = (Time::getSeconds() / CYCLES_SCREEN_PERIOD_SEC) % all_scr;
+
+    if(Screen::keyboardButton == BUTTON_START) {
+        //back to automatic (time based) switching
+        Screen::keyboardButton = BUTTON_NONE;
+        manual_ = false;
+    } else if(Screen::keyboardButton == BUTTON_INC) {
+        //manual control: stop automatic switching, show next result
+        if(!manual_) {
+            manual_ = true;
+            manualScreen_ = autoC;
+        }
+        if(manualScreen_ + 1 < all_scr)
+            manualScreen_++;
+        Screen::keyboardButton = BUTTON_NONE;
+    } else if(Screen::keyboardButton == BUTTON_DEC) {
+        if(manual_) {
+            if(manualScreen_ > 0) {
+                manualScreen_--;
+                Screen::keyboardButton = BUTTON_NONE;
+            }
+        }
+    } else if(manual_ && manualScreen_ >= all_scr) {
+        manualScreen_ = all_scr - 1;
+    }
+
+    uint8_t c = manual_ ? manualScreen_ : autoC;
     lcdSetCursor0_0();
     lcdPrintUnsigned(c+1, 1);
     lcdPrintChar(SCREEN_EMPTY_CELL_CHAR);
@@ -65,6 +95,8 @@ void Screen::Cycle::displayCycles()
 
 void Screen::Cycle::resetCycleHistory()
 {
+    manual_ = false;
+    manualScreen_ = 0;
     for (uint8_t i = 0; i < 10; i++) {
         cyclesHistoryTime[i] = 0;
         cyclesHistoryCapacity[i] = 0;
