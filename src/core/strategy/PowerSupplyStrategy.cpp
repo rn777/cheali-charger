@@ -48,9 +48,13 @@
 
 // fast overvoltage protection: set voltage + margin
 #define PS_CUTOFF_MARGIN        ANALOG_VOLT(1.500)
-// overcurrent trip: min(maxI + 1A, MAX_CHARGE_I + margin)
+// overcurrent trip: max(maxI + 1A, maxI * 3/2), limited to MAX_CHARGE_I + 1A
 #define PS_OVER_CURRENT_MARGIN  ANALOG_AMP(1.000)
-#define PS_HW_CURRENT_MARGIN    ANALOG_AMP(0.300)
+#define PS_HW_CURRENT_MARGIN    ANALOG_AMP(1.000)
+// number of consecutive ADC updates over the current trip to confirm an error
+#define PS_OVER_CURRENT_COUNT   8
+// max PWM value change per ADC update (soft-start / slew rate limit)
+#define PS_MAX_PWM_STEP         512
 
 namespace PowerSupplyStrategy {
 
@@ -69,6 +73,8 @@ namespace PowerSupplyStrategy {
     volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
     volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
     volatile int32_t i_integral_ = 0;
+    volatile int32_t i_mv_ = 0;             // current PWM value (for slew rate limit)
+    volatile uint8_t i_overCurrentCnt_ = 0;
 
     uint16_t lastEndV_ = 0;
     uint16_t lastMaxI_ = 0;
@@ -95,6 +101,9 @@ namespace PowerSupplyStrategy {
             vcut = MAX_CHARGE_V;
 
         AnalogInputs::ValueType itrip = Strategy::maxI + PS_OVER_CURRENT_MARGIN;
+        AnalogInputs::ValueType itrip2 = Strategy::maxI + Strategy::maxI / 2;
+        if(itrip2 > itrip)
+            itrip = itrip2;
         if(itrip > MAX_CHARGE_I + PS_HW_CURRENT_MARGIN)
             itrip = MAX_CHARGE_I + PS_HW_CURRENT_MARGIN;
 
@@ -117,6 +126,8 @@ namespace PowerSupplyStrategy {
         lastMaxI_ = 0;
         ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
             i_integral_ = 0;
+            i_mv_ = 0;
+            i_overCurrentCnt_ = 0;
             i_overCurrent_ = false;
             i_overVoltage_ = false;
         }
@@ -139,11 +150,15 @@ namespace PowerSupplyStrategy {
 
         uint16_t ismps = AnalogInputs::getADCValue(AnalogInputs::Ismps);
         if(ismps >= i_ismpsTripAdc_) {
-            i_overCurrent_ = true;
-            i_active_ = false;
-            SMPS::setValueRaw(0);
-            hardware::setChargerOutput(false);
-            return;
+            if(++i_overCurrentCnt_ >= PS_OVER_CURRENT_COUNT) {
+                i_overCurrent_ = true;
+                i_active_ = false;
+                SMPS::setValueRaw(0);
+                hardware::setChargerOutput(false);
+                return;
+            }
+        } else {
+            i_overCurrentCnt_ = 0;
         }
 
         uint16_t vout = readVoutAdc();
@@ -168,7 +183,15 @@ namespace PowerSupplyStrategy {
             mv = 0;
             i = -p;
         }
+
+        //slew rate limit (soft-start); decreasing is not limited
+        int32_t prev = i_mv_;
+        if(mv > prev + PS_MAX_PWM_STEP) {
+            mv = prev + PS_MAX_PWM_STEP;
+        }
+
         i_integral_ = i;
+        i_mv_ = mv;
         SMPS::setValueRaw((uint16_t)mv);
     }
 
