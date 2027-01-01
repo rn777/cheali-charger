@@ -1,42 +1,65 @@
-name: Build firmware for Atmega
+name: Build firmware for Atmega (IMAX B8+)
 
 on:
   push:
     paths-ignore:
       - 'docs/**'
       - 'README.md'
+      - 'IMAX B8+/**'
       - 'src/hardware/nuvoton*/**'
-      - '.github/workflows/novuton.yml'
+  workflow_dispatch:
 
-  pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - 'README.md'
-      - 'src/hardware/nuvoton*/**'
-      - '.github/workflows/novuton.yml'
+permissions:
+  contents: write
+
+concurrency:
+  group: imax-b8plus-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Install Packages 
-        run: | 
+      - name: Install Packages
+        run: |
             sudo apt-get install -y cmake avr-libc gcc-avr git
-            
-      - uses: actions/checkout@v3
+
+      - uses: actions/checkout@v4
 
       - name: Build Project
-        run: | 
+        run: |
             git submodule init
             git submodule update
-            ./bootstrap-avr
-            make
-            
-      - name: Upload Artifacts 
-        uses: actions/upload-artifact@v3
+            ./bootstrap-avr -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            make -j2
+
+      - name: Collect IMAX B8+ firmware
+        run: |
+            mkdir -p "IMAX B8+"
+            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.hex "IMAX B8+/"
+            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.bin "IMAX B8+/"
+            cp src/hardware/atmega32/targets/HobbyKing-ECO8-150W-7A-8S/*.eep "IMAX B8+/"
+            (cd "IMAX B8+" && sha1sum *.hex *.bin *.eep > sha1sums.txt)
+            ls -la "IMAX B8+"
+
+      - name: Commit firmware to IMAX B8+ folder
+        run: |
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "IMAX B8+"
+            if git diff --cached --quiet; then
+              echo "no changes to commit"
+            else
+              git commit -m "IMAX B8+: firmware build ${GITHUB_SHA:0:8}"
+              git push
+            fi
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: atmega32
-          path: | 
-                src/hardware/atmega32/targets/**/*.hex
-                src/hardware/atmega32/targets/**/progUSBasp.sh
+          name: IMAX_B8_plus
+          path: |
+                IMAX B8+/*.hex
+                IMAX B8+/*.bin
+                IMAX B8+/*.eep
