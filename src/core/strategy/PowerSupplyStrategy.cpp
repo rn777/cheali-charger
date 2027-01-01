@@ -53,9 +53,11 @@
 #define PS_OVER_CURRENT_MARGIN  ANALOG_AMP(1.000)
 #define PS_HW_CURRENT_MARGIN    ANALOG_AMP(1.000)
 // number of consecutive ADC updates over the current trip to confirm an error
-#define PS_OVER_CURRENT_COUNT   8
+#define PS_OVER_CURRENT_COUNT   16
 // max PWM value change per ADC update (soft-start / slew rate limit)
 #define PS_MAX_PWM_STEP         512
+// output disable hysteresis: disable when Vout >= Vset + margin, enable when Vout <= Vset
+#define PS_OVERVOLTAGE_HYST     ANALOG_VOLT(0.300)
 
 namespace PowerSupplyStrategy {
 
@@ -69,6 +71,7 @@ namespace PowerSupplyStrategy {
     volatile bool i_active_ = false;
     volatile bool i_overCurrent_ = false;
     volatile uint16_t i_setpointAdc_ = 0;   // Vout set point (ADC counts)
+    volatile uint16_t i_offAdc_ = 0;        // disable output when Vout >= this (ADC counts)
     volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
     volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
     volatile int32_t i_integral_ = 0;
@@ -104,12 +107,17 @@ namespace PowerSupplyStrategy {
         if(itrip > MAX_CHARGE_I + PS_HW_CURRENT_MARGIN)
             itrip = MAX_CHARGE_I + PS_HW_CURRENT_MARGIN;
 
+        AnalogInputs::ValueType voff = vend + PS_OVERVOLTAGE_HYST;
+        if(voff > MAX_CHARGE_V)
+            voff = MAX_CHARGE_V;
         uint16_t setpoint = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vend);
+        uint16_t offLevel = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, voff);
         uint16_t mvLimit  = AnalogInputs::reverseCalibrateValue(AnalogInputs::IsmpsSet, Strategy::maxI);
         uint16_t trip     = AnalogInputs::reverseCalibrateValue(AnalogInputs::Ismps, itrip);
 
         ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
             i_setpointAdc_ = setpoint;
+            i_offAdc_ = offLevel;
             i_mvLimit_ = mvLimit;
             i_ismpsTripAdc_ = trip;
         }
@@ -159,6 +167,30 @@ namespace PowerSupplyStrategy {
 
         uint16_t vout = readVoutAdc();
 
+        if(!i_outputOn_) {
+            // wait until Vout falls back to (or below) the set point,
+            // then enable the output and restart the PI controller
+            if(vout <= i_setpointAdc_) {
+                i_integral_ = 0;
+                i_mv_ = 0;
+                SMPS::setValueRaw(0);
+                hardware::setChargerOutput(true);
+                i_outputOn_ = true;
+            }
+            return;
+        }
+
+        if(vout >= i_offAdc_) {
+            // Vout is above Vset + hysteresis: completely disable the output
+            // (PWM = 0 alone leaves a small residual current in the 200W SMPS)
+            i_integral_ = 0;
+            i_mv_ = 0;
+            SMPS::setValueRaw(0);
+            hardware::setChargerOutput(false);
+            i_outputOn_ = false;
+            return;
+        }
+
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
         int32_t ki = (err >= 0) ? PS_KI : PS_KI_DOWN;
@@ -178,25 +210,6 @@ namespace PowerSupplyStrategy {
         int32_t prev = i_mv_;
         if(mv > prev + PS_MAX_PWM_STEP) {
             mv = prev + PS_MAX_PWM_STEP;
-        }
-
-        if(mv <= 0) {
-            // zero current setpoint does not stop the SMPS hardware completely
-            // (it has a small residual output), so disable the output switch
-            i_mv_ = 0;
-            i_integral_ = i;
-            SMPS::setValueRaw(0);
-            if(i_outputOn_) {
-                hardware::setChargerOutput(false);
-                i_outputOn_ = false;
-            }
-            return;
-        }
-
-        if(!i_outputOn_) {
-            SMPS::setValueRaw((uint16_t)mv);
-            hardware::setChargerOutput(true);
-            i_outputOn_ = true;
         }
 
         i_integral_ = i;
