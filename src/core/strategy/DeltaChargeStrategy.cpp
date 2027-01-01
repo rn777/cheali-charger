@@ -50,6 +50,8 @@ Strategy::statusType DeltaChargeStrategy::doStrategy()
 
     if(ProgramData::getVoltage(ProgramData::VDischarged) < Vout) {
         SMPS::trySetIout(Strategy::maxI);
+    } else {
+        SMPS::trySetIout(Strategy::maxI / 4);   //lower current for deep NiXX
     }
 
     if(Vout > Strategy::endV) {

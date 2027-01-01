@@ -23,6 +23,8 @@
 #include "Monitor.h"
 #include "AnalogInputs.h"
 #include "Screen.h"
+#include "ScreenMethods.h"
+#include "IO.h"
 
 #define STRATEGY_DISABLE_OUTPUT_AFTER_SECONDS (3*60)
 
@@ -78,9 +80,27 @@ namespace Strategy {
 
     void chargingComplete() {
         chargingEnd();
+#ifndef FREEZE_COMPLETED
         Screen::displayScreenProgramCompleted();
         Buzzer::soundProgramComplete();
         waitButtonOrDisableOutput();
+#else
+        uint16_t time = Time::getSecondsU16();
+        Buzzer::soundProgramComplete();
+        AnalogInputs::powerOff();
+        IO::digitalWrite(OUTPUT_DISABLE_PIN, false);
+        do {
+            Screen::displayScreenProgramCompleted();
+            if(waitButtonPressedLimTime()) break;
+            Screen::Methods::displayFirstScreen();
+            if(waitButtonPressedLimTime()) break;
+            if(Time::diffU16(time, Time::getSecondsU16()) > STRATEGY_DISABLE_OUTPUT_AFTER_SECONDS) {
+                IO::digitalWrite(OUTPUT_DISABLE_PIN, true);
+            }
+        } while(true);
+        Buzzer::soundOff();
+        AnalogInputs::powerOn(true, false);
+#endif
     }
 
     void chargingMonitorError() {

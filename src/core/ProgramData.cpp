@@ -299,27 +299,43 @@ void ProgramData::changedType()
 
 }
 
+#ifdef ENABLE_AutoTime
+static void AutoTime()
+{
+    uint32_t bat_ch = battery.Ic * 77;    //130%
+    bat_ch /= battery.capCutoff;
+    if(bat_ch == 0) return;
+    battery.time = (uint32_t)(battery.capacity * 60) / bat_ch;
+}
+#endif
+
 void ProgramData::changedIc()
 {
     ProgramData::check();
-    ProgramData::battery.minIc = ProgramData::battery.Ic/10;
+    ProgramData::battery.minIc = ProgramData::battery.Ic/16;
+#ifdef ENABLE_AutoTime
+    AutoTime();
+#endif
 }
 
 void ProgramData::changedId()
 {
     ProgramData::check();
-    ProgramData::battery.minId = ProgramData::battery.Id/10;
+    ProgramData::battery.minId = ProgramData::battery.Id/16;
+#ifdef ENABLE_AutoTime
+    AutoTime();
+#endif
 }
 
 void ProgramData::changedCapacity()
 {
     ProgramData::check();
-    ProgramData::battery.Ic = ProgramData::battery.capacity;
+    ProgramData::battery.Ic = ProgramData::battery.capacity/2;
     if(ProgramData::battery.type == Pb)
-        ProgramData::battery.Ic/=4;
+        ProgramData::battery.Ic/=2;
 
     changedIc();
-    ProgramData::battery.Id = ProgramData::battery.capacity;
+    ProgramData::battery.Id = ProgramData::battery.Ic;
     changedId();
 }
 

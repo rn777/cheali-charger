@@ -29,6 +29,13 @@
 #define ENABLE_SCREEN_ANIMATION
 //#define ENABLE_SCREEN_KNIGHTRIDEREFFECT
 
+/* improvements ported from Iggnus cheali-charger-i1 */
+#define FREEZE_COMPLETED
+#define UNDERVOLTAGE_LOW_CURRENT
+#define a50W_SOFT_START
+//#define CURRENT_PULS
+//#define ENABLE_AutoTime
+
 #define ENABLE_EEPROM_CRC
 #define ENABLE_EEPROM_RESTORE_DEFAULT
 #define ENABLE_SETTINGS_MENU_RESET

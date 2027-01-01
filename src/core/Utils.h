@@ -64,6 +64,9 @@ void change0ToMax(uint16_t *v, int dir, uint8_t max);
 void change1ToMax(uint16_t *v, int dir, uint8_t max);
 
 uint8_t waitButtonPressed();
+#ifdef FREEZE_COMPLETED
+bool waitButtonPressedLimTime();
+#endif
 
 uint8_t countElements(const void * const array[]);
 template<typename T>

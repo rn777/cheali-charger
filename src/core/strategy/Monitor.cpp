@@ -39,6 +39,7 @@
 
 namespace Monitor {
     volatile uint8_t i_externalError;
+    AnalogInputs::ValueType c_limit;
     uint32_t etaDeltaSec;
     uint32_t etaStartTimeCalc;
 
@@ -171,6 +172,8 @@ void Monitor::powerOn()
 
     isBalancePortConnected = AnalogInputs::isBalancePortConnected();
 
+    c_limit = ProgramData::getCapacityLimit();
+
     startTime_totalTime_ = Time::getSeconds();
     resetAccumulatedMeasurements();
     i_externalError = MONITOR_EXTERNAL_ERROR_NONE;
@@ -220,15 +223,15 @@ Strategy::statusType Monitor::run()
 #endif
 
     AnalogInputs::ValueType VMout = AnalogInputs::getADCValue(AnalogInputs::Vout_plus_pin);
-    if(Vout_plus_adcMaxLimit_ <= VMout || (VMout < Vout_plus_adcMinLimit_ && Discharger::isPowerOn())) {
-        Program::stopReason = string_batteryDisconnected;
-        return Strategy::ERROR;
-    }
-
     uint8_t externalError = i_externalError;
-    if(externalError == MONITOR_EXTERNAL_ERROR_BATTERY_DISCONNECTED) {
+    if(externalError == MONITOR_EXTERNAL_ERROR_BATTERY_DISCONNECTED
+    || Vout_plus_adcMaxLimit_ <= VMout || (VMout < Vout_plus_adcMinLimit_ && Discharger::isPowerOn())) {
         Program::stopReason = string_batteryDisconnected;
-        return Strategy::ERROR;
+        if(ProgramData::isLiXX() && ProgramData::battery.cells == 2 && !AnalogInputs::isBalancePortConnected()) {
+            return Strategy::COMPLETE;
+        } else {
+            return Strategy::ERROR;
+        }
     }
 
     if (isBalancePortConnected != AnalogInputs::isBalancePortConnected()) {
@@ -249,10 +252,17 @@ Strategy::statusType Monitor::run()
     }
 
     AnalogInputs::ValueType c = AnalogInputs::getRealValue(AnalogInputs::Cout);
-    AnalogInputs::ValueType c_limit  = ProgramData::getCapacityLimit();
-    if(c_limit != ANALOG_MAX_CHARGE && c_limit <= c) {
-        Program::stopReason = string_capacityLimit;
-        return Strategy::COMPLETE;
+    if(c_limit != ANALOG_MAX_CHARGE && c >= c_limit) {
+        if(c_limit != ProgramData::getCapacityLimit() || (ProgramData::isNiXX() && ProgramData::battery.capacity / ProgramData::battery.Ic > 9)) {
+            if(c_limit > ProgramData::getCapacityLimit()) {
+                Program::stopReason = string_capacityLimit;
+            }
+            c_limit = ProgramData::getCapacityLimit();
+            return Strategy::COMPLETE;
+        } else {
+            Program::stopReason = string_capacityLimit;
+            return Strategy::ERROR;
+        }
     }
 
 #ifdef ENABLE_TIME_LIMIT

@@ -269,15 +269,15 @@ void AnalogInputs::reset()
     resetAccumulatedMeasurements();
 }
 
-void AnalogInputs::powerOn(bool enableBatteryOutput)
+void AnalogInputs::powerOn(bool enableBatteryOutput, bool rset)
 {
     if(!on_) {
         hardware::setBatteryOutput(enableBatteryOutput);
-        reset();
+        if(rset) reset();
         on_ = true;
         onTintern_ = true;
         doFullMeasurement();
-        resetAccumulatedMeasurements();
+        if(rset) resetAccumulatedMeasurements();
         balancePortStateSaved_ = false;
     }
 }

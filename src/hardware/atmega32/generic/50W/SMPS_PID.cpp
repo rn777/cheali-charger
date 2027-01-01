@@ -52,6 +52,9 @@ void SMPS_PID::update()
     uint16_t PV = AnalogInputs::getADCValue(AnalogInputs::Ismps);
     long error = i_PID_setpoint;
     error -= PV;
+#ifdef a50W_SOFT_START
+    if(error > 500) error = 500;
+#endif
     i_PID_MV += error*A;
 
     if(i_PID_MV<0) i_PID_MV = 0;

@@ -51,15 +51,10 @@ void StartInfoStrategy::powerOff()
 
 Strategy::statusType StartInfoStrategy::doStrategy()
 {
-    bool cell_nr, v_balance, v_out, balance;
+    bool cell_nr, v_balance, v_out = false, balance; //v_out = false: allows charging 0V batteries
     uint8_t is_cells, should_be_cells;
 
     cell_nr = v_balance = false;
-    v_out = ! AnalogInputs::isConnected(AnalogInputs::Vout);
-
-    if(ProgramData::battery.type == ProgramData::UnknownBatteryType || ProgramData::battery.type == ProgramData::LED) {
-        v_out = false;
-    }
 
     is_cells = AnalogInputs::getConnectedBalancePortCellsCount();
 

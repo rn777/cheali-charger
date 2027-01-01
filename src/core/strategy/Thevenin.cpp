@@ -55,10 +55,11 @@ AnalogInputs::ValueType Thevenin::calculateI(AnalogInputs::ValueType v) const
 {
     int32_t i;
     i  = v;
-    i -= Vth_;
+    i -= VLast_;
     i *= Rth.uI;
     if(Rth.iV == 0) return UINT16_MAX;
     i /= Rth.iV;
+    i += ILast_;
     if(i >  UINT16_MAX) return  UINT16_MAX;
     if(i < 0) return 0;
     return i;

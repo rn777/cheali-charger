@@ -157,6 +157,16 @@ AnalogInputs::ValueType TheveninMethod::calculateNewI(bool isEndVout, AnalogInpu
 
         LogDebug("newI=", newI_);
 
+#ifdef CURRENT_PULS
+        static uint8_t R_timer;
+        if(++R_timer > 240) {        //once per ~4 minute
+            R_timer = 0;
+            if(state_ == ConstantCurrentBalancing) {
+                newI_ = 0;
+            }
+        }
+#endif
+
         if(newI_ < I) {
             //low pass filter
             //static assert: low pass filter overflow
@@ -247,6 +257,8 @@ AnalogInputs::ValueType TheveninMethod::normalizeI(AnalogInputs::ValueType newI,
 
             lastBallancingEnded_ = Balancer::balancingEnded;
             return newI;
+        } else if(ProgramData::battery.type == ProgramData::Pb) {
+            if(newI > I + 1) return I + 1;
         }
     }
     return I;

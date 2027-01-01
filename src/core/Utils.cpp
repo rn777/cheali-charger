@@ -151,3 +151,14 @@ uint8_t waitButtonPressed()
 
     return key;
 }
+
+#ifdef FREEZE_COMPLETED
+bool waitButtonPressedLimTime()
+{
+    for(uint8_t c = 0; c < 6; c++) {
+        if(Keyboard::getPressedWithDelay() != BUTTON_NONE) return true;
+    }
+    return false;
+}
+#endif
+}
