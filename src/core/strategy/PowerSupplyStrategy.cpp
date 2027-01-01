@@ -16,7 +16,6 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 #include "PowerSupplyStrategy.h"
-#include "DeltaChargeStrategy.h"
 #include "SMPS.h"
 #include "Hardware.h"
 #include "ProgramData.h"
@@ -50,9 +49,7 @@
 #define PS_KI_DOWN 500  // integral gain when above set point (fast unwinding, 1/1000)
 #endif
 
-// fast overvoltage protection: set voltage + margin
-#define PS_CUTOFF_MARGIN        ANALOG_VOLT(1.500)
-// overcurrent trip: max(maxI + 1A, maxI * 3/2), limited to MAX_CHARGE_I + 1A
+// current cutoff: max(maxI + 1A, maxI * 3/2), limited to MAX_CHARGE_I + 1A
 #define PS_OVER_CURRENT_MARGIN  ANALOG_AMP(1.000)
 #define PS_HW_CURRENT_MARGIN    ANALOG_AMP(1.000)
 // number of consecutive ADC updates over the current trip to confirm an error
@@ -71,9 +68,7 @@ namespace PowerSupplyStrategy {
     // prefix "i_" - accessed from the ADC interrupt
     volatile bool i_active_ = false;
     volatile bool i_overCurrent_ = false;
-    volatile bool i_overVoltage_ = false;
     volatile uint16_t i_setpointAdc_ = 0;   // Vout set point (ADC counts)
-    volatile uint16_t i_cutOffAdc_ = 0;     // fast overvoltage limit (ADC counts)
     volatile uint16_t i_mvLimit_ = 0;       // current limit (PWM value)
     volatile uint16_t i_ismpsTripAdc_ = 0;  // overcurrent trip (Ismps ADC counts)
     volatile int32_t i_integral_ = 0;
@@ -100,9 +95,6 @@ namespace PowerSupplyStrategy {
         AnalogInputs::ValueType vend = Strategy::endV;
         if(vend > MAX_CHARGE_V)
             vend = MAX_CHARGE_V;
-        AnalogInputs::ValueType vcut = vend + PS_CUTOFF_MARGIN;
-        if(vcut > MAX_CHARGE_V)
-            vcut = MAX_CHARGE_V;
 
         AnalogInputs::ValueType itrip = Strategy::maxI + PS_OVER_CURRENT_MARGIN;
         AnalogInputs::ValueType itrip2 = Strategy::maxI + Strategy::maxI / 2;
@@ -112,13 +104,11 @@ namespace PowerSupplyStrategy {
             itrip = MAX_CHARGE_I + PS_HW_CURRENT_MARGIN;
 
         uint16_t setpoint = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vend);
-        uint16_t cutoff   = AnalogInputs::reverseCalibrateValue(AnalogInputs::Vout_plus_pin, vcut);
         uint16_t mvLimit  = AnalogInputs::reverseCalibrateValue(AnalogInputs::IsmpsSet, Strategy::maxI);
         uint16_t trip     = AnalogInputs::reverseCalibrateValue(AnalogInputs::Ismps, itrip);
 
         ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
             i_setpointAdc_ = setpoint;
-            i_cutOffAdc_ = cutoff;
             i_mvLimit_ = mvLimit;
             i_ismpsTripAdc_ = trip;
         }
@@ -133,7 +123,6 @@ namespace PowerSupplyStrategy {
             i_mv_ = 0;
             i_overCurrentCnt_ = 0;
             i_overCurrent_ = false;
-            i_overVoltage_ = false;
         }
         SMPS::powerOn();
         SMPS::setValueRaw(0);
@@ -166,13 +155,6 @@ namespace PowerSupplyStrategy {
         }
 
         uint16_t vout = readVoutAdc();
-        if(vout >= i_cutOffAdc_) {
-            i_overVoltage_ = true;
-            i_active_ = false;
-            SMPS::setValueRaw(0);
-            hardware::setChargerOutput(false);
-            return;
-        }
 
         int32_t err = (int32_t)i_setpointAdc_ - (int32_t)vout;
         int32_t p = (err * PS_KP) / 1000;
@@ -204,10 +186,6 @@ namespace PowerSupplyStrategy {
     {
         if(i_overCurrent_) {
             Program::stopReason = Monitor::string_outputCurrentToHigh;
-            return Strategy::ERROR;
-        }
-        if(i_overVoltage_) {
-            Program::stopReason = DeltaChargeStrategy::string_batteryVoltageReachedUpperLimit;
             return Strategy::ERROR;
         }
         updateSetpoints();

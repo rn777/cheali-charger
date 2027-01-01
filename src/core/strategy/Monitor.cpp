@@ -222,21 +222,23 @@ Strategy::statusType Monitor::run()
     }
 #endif
 
-    AnalogInputs::ValueType VMout = AnalogInputs::getADCValue(AnalogInputs::Vout_plus_pin);
-    uint8_t externalError = i_externalError;
-    if(externalError == MONITOR_EXTERNAL_ERROR_BATTERY_DISCONNECTED
-    || Vout_plus_adcMaxLimit_ <= VMout || (VMout < Vout_plus_adcMinLimit_ && Discharger::isPowerOn())) {
-        Program::stopReason = string_batteryDisconnected;
-        if(ProgramData::isLiXX() && ProgramData::battery.cells == 2 && !AnalogInputs::isBalancePortConnected()) {
-            return Strategy::COMPLETE;
-        } else {
+    if(!ProgramData::isPowerSupply()) {
+        AnalogInputs::ValueType VMout = AnalogInputs::getADCValue(AnalogInputs::Vout_plus_pin);
+        uint8_t externalError = i_externalError;
+        if(externalError == MONITOR_EXTERNAL_ERROR_BATTERY_DISCONNECTED
+        || Vout_plus_adcMaxLimit_ <= VMout || (VMout < Vout_plus_adcMinLimit_ && Discharger::isPowerOn())) {
+            Program::stopReason = string_batteryDisconnected;
+            if(ProgramData::isLiXX() && ProgramData::battery.cells == 2 && !AnalogInputs::isBalancePortConnected()) {
+                return Strategy::COMPLETE;
+            } else {
+                return Strategy::ERROR;
+            }
+        }
+
+        if (isBalancePortConnected != AnalogInputs::isBalancePortConnected()) {
+            Program::stopReason = string_balancePortDisconnected;
             return Strategy::ERROR;
         }
-    }
-
-    if (isBalancePortConnected != AnalogInputs::isBalancePortConnected()) {
-        Program::stopReason = string_balancePortDisconnected;
-        return Strategy::ERROR;
     }
 
     AnalogInputs::ValueType i_limit = Strategy::maxI + ANALOG_AMP(1.000);
